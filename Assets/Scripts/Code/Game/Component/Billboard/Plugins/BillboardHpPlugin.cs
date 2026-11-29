@@ -125,6 +125,7 @@ namespace TaoTie
 
         private void Refresh()
         {
+            if (numericComponent == null || numericComponent.IsDispose) return;
             var progress = numericComponent.GetAsFloat(NumericType.Hp) / numericComponent.GetAsFloat(NumericType.MaxHp);
             UpdateHud(progress);
         }

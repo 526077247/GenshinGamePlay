@@ -44,6 +44,14 @@ namespace TaoTie
         private int constraintWallLayer;
         protected bool HasMoveConstraint => moveProfile != null;
 
+        /// <summary>
+        /// 跳过位移硬约束：ORCA / 墙扫掠 / 地形水面 / 角色互斥 全部早退。
+        /// 子弹这类纯弹道实体用 —— 出生点通常在射手身上、与碰撞体重叠，一旦走约束，
+        /// 每帧的脱困（ResolveEmbedding）与墙投影（ClampWallBlock）会把前进方向掰成"贴墙滑行"，
+        /// 表现为子弹不朝目标飞、贴着塔拐弯。只影响本实体本帧的位移求解，不写配置。
+        /// </summary>
+        public bool SkipConstraint { get; set; }
+
         private ControlComponent controlComponent;
 
         /// <summary>
@@ -89,6 +97,7 @@ namespace TaoTie
             CharacterInput = null;
             Config = null;
             moveProfile = null;
+            SkipConstraint = false;
             constraintWallLayer = 0;
             hitVelocity = Vector3.zero;
             HitLaunched = false;
@@ -244,6 +253,7 @@ namespace TaoTie
         /// </summary>
         protected Vector3 ApplyORCA(Vector3 velocity, float speed)
         {
+            if (SkipConstraint) return velocity;
             var orcaAgent = parent.GetComponent<ORCAAgentComponent>();
             orcaAgent?.SetVelocity(velocity, speed);
             if (orcaAgent != null)
@@ -258,6 +268,7 @@ namespace TaoTie
         /// </summary>
         protected void ResolveEmbedding()
         {
+            if (SkipConstraint) return;
             float radius = moveProfile.Radius;
             float castHeight = Mathf.Max(0.05f, moveProfile.Height * 0.5f);
 
@@ -290,6 +301,7 @@ namespace TaoTie
         /// </summary>
         protected Vector3 Constrain(Vector3 displacement, IMoveArea area)
         {
+            if (SkipConstraint) return displacement;
             displacement = ClampWallBlock(displacement);
             return ConstrainTerrain(displacement, area);
         }
@@ -299,6 +311,7 @@ namespace TaoTie
         /// </summary>
         protected Vector3 ConstrainTerrain(Vector3 displacement, IMoveArea area)
         {
+            if (SkipConstraint) return displacement;
             return ClampTerrainBlock(displacement, area);
         }
 
@@ -310,7 +323,7 @@ namespace TaoTie
         /// </summary>
         protected Vector3 ConstrainWallOnly(Vector3 displacement)
         {
-            if (!HasMoveConstraint || displacement == Vector3.zero) return displacement;
+            if (SkipConstraint || !HasMoveConstraint || displacement == Vector3.zero) return displacement;
             return ClampWallBlock(displacement);
         }
 
@@ -750,6 +763,7 @@ namespace TaoTie
         /// </summary>
         protected Vector3 ConstrainActor(Vector3 displacement)
         {
+            if (SkipConstraint) return displacement;
             ActorBodyComponent self = Body;
             if (self == null || !self.CanBlock || self.ProxyCount == 0) return displacement;
 
@@ -843,6 +857,7 @@ namespace TaoTie
         /// </summary>
         protected void ResolveActorContacts()
         {
+            if (SkipConstraint) return;
             ActorBodyComponent self = Body;
             if (self == null || !self.CanBlock || self.ProxyCount == 0) return;
 

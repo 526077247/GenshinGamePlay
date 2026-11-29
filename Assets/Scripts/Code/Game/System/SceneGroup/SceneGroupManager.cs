@@ -141,6 +141,7 @@ namespace TaoTie
         /// <returns></returns>
         public SceneGroup[] GetSceneGroups(ulong configId)
         {
+            PruneDisposed(configId);
             if (!configIdMapSceneGroup.TryGetValue(configId, out var list) || list == null || list.Count <= 0)
             {
                 return Array.Empty<SceneGroup>();
@@ -155,7 +156,25 @@ namespace TaoTie
 
             return res;
         }
-        
+
+        /// <summary>
+        /// 清掉映射里已销毁实例残留的 Id。
+        /// 有实例绕过 RemoveSceneGroup 直接 Dispose 时（如配置 Over 动作），映射会指向死 Id，
+        /// 此时 GetOne 取到的永远是死实例，后续所有按模板 Id 的查询都返回 null。
+        /// </summary>
+        private void PruneDisposed(ulong configId)
+        {
+            var list = configIdMapSceneGroup[configId];
+            if (list == null || list.Count <= 0) return;
+            var em = Parent.GetManager<EntityManager>();
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                var sg = em.Get<SceneGroup>(list[i]);
+                if (sg == null || sg.IsDispose) list.RemoveAt(i);
+            }
+            if (list.Count == 0) configIdMapSceneGroup.Remove(configId);
+        }
+
         /// <summary>
         /// 通过配置Id获取SceneGroup（同配置模板多实例时取第一个实例），注意不是SceneGroup的Id！
         /// </summary>
@@ -164,17 +183,20 @@ namespace TaoTie
         /// <returns></returns>
         public bool TryGetSceneGroup(ulong sceneGroupConfigId, out SceneGroup sceneGroup)
         {
-            var sceneGroupId = this.configIdMapSceneGroup.GetOne(sceneGroupConfigId);
-            if (sceneGroupId != 0)
-            {
-                sceneGroup = this.Parent.GetManager<EntityManager>().Get<SceneGroup>(sceneGroupId);
-                if (sceneGroup != null)
-                {
-                    return true;
-                }
-            }
             sceneGroup = null;
-            return false;
+            PruneDisposed(sceneGroupConfigId);
+            var list = configIdMapSceneGroup[sceneGroupConfigId];
+            if (list == null || list.Count <= 0) return false;
+            // 倒序回填：循环结束后拿到的是映射里「最早创建的活体」，与原来 GetOne 的语义一致，
+            // 但不会再被已销毁实例的脏 Id 卡住（脏 Id 已在 PruneDisposed 里剔除）。
+            var em = Parent.GetManager<EntityManager>();
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                var sg = em.Get<SceneGroup>(list[i]);
+                if (sg == null || sg.IsDispose) continue;
+                sceneGroup = sg;
+            }
+            return sceneGroup != null;
         }
     }
 }

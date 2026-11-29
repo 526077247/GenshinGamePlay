@@ -42,6 +42,8 @@ namespace TaoTie
         /// <returns></returns>
         public bool IsAlliances(uint self, uint other)
         {
+            // AllEnemy 与任何阵营（含同类）都敌对，不可能是同盟。
+            if (self == CampConst.AllEnemy || other == CampConst.AllEnemy) return false;
             return alliances.Contains(self, other);
         }
     }

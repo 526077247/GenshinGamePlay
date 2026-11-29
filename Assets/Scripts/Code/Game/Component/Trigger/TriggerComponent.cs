@@ -175,17 +175,23 @@ namespace TaoTie
                 for (int i = 0; i < count; i++)
                 {
                     var sceneEntity = em.Get<SceneEntity>(hitInfos[i].EntityId);
-                    if (sceneEntity != null)
+                    if (sceneEntity == null)
                     {
-                        if (concernType == ConcernType.CombatExcludeGWGO)
-                        {
-                            if(sceneEntity.GetComponent<CombatComponent>() == null) 
-                                continue;
-                        }
-                        AddHitInfo(hitInfos[i]);
-                        entities.Add(sceneEntity.Id);
+                        continue;
                     }
-                    
+
+                    if (concernType == ConcernType.CombatExcludeGWGO &&
+                        sceneEntity.GetComponent<CombatComponent>() == null)
+                    {
+                        continue;
+                    }
+
+                    // Collider 路径同样要过敌我/锁定过滤：以前这里只判了 ConcernType，
+                    // 配了 Collider 的触发器会让 TriggerFlag 静默失效（子弹配 Enemy 却不判敌我）。
+                    if (!IsValidCandidate(sceneEntity)) continue;
+
+                    AddHitInfo(hitInfos[i]);
+                    entities.Add(sceneEntity.Id);
                 }
             }
             else
@@ -342,11 +348,27 @@ namespace TaoTie
             checkLerpValue?.Dispose();
             checkLerpValue = null;
         }
+
+        /// <summary>
+        /// 候选单位过滤：TriggerFlag（敌我/关系）+ 锁定（有锁定目标就只认它）。
+        /// Collider 与 Point/ModelHeight 两条路径都必须走这里 —— 只在其中一条判，
+        /// 另一个模式下的过滤就会静默失效（配了 Collider 的子弹曾完全不判敌我）。
+        /// </summary>
+        private bool IsValidCandidate(SceneEntity sceneEntity)
+        {
+            if (parent == null || parent.IsDispose || sceneEntity == null || sceneEntity.IsDispose) return false;
+            if (!AttackHelper.CheckIsTarget(parent, sceneEntity, triggerFlag)) return false;
+            // 锁定过滤与 TriggerFlag 正交：TriggerFlag 管敌我/关系，这里管「是不是我盯着的那一个」。
+            // 锁定状态只在子弹身上（BulletComponent.TargetId），不用额外配开关：
+            // TargetId > 0 就只放行它，0 就退回纯范围判定（散弹、AOE 这类本来就不锁）。
+            if (BulletComponent.TryGetLockTargetId(parent, out var lockTargetId) && lockTargetId != sceneEntity.Id)
+                return false;
+            return true;
+        }
+
         private void CheckItem(SceneEntity sceneEntity)
         {
-            if (parent == null || parent.IsDispose || sceneEntity== null || sceneEntity.IsDispose ||
-                !AttackHelper.CheckIsTarget(parent, sceneEntity, triggerFlag))
-                return;
+            if (!IsValidCandidate(sceneEntity)) return;
             if (InRange(sceneEntity))
             {
                 entities.Add(sceneEntity.Id);

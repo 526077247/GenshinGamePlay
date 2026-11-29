@@ -246,8 +246,10 @@ namespace TaoTie
                 case TargetType.Self:
                     return self == other;
                 case TargetType.Enemy:
-                    return self.CampId != other.CampId;
+                    return AttackHelper.CheckIsEnemyCamp(self.CampId, other.CampId);
                 case TargetType.SelfCamp:
+                    // AllEnemy 与任何阵营（含同类）都敌对，永远不算同阵营。
+                    if (self.CampId == CampConst.AllEnemy || other.CampId == CampConst.AllEnemy) return false;
                     return self.CampId == other.CampId;
                 case TargetType.AllExceptSelf:
                     return self != other;

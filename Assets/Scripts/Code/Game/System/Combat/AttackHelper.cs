@@ -45,7 +45,7 @@ namespace TaoTie
                 return false;
             if (actor is Actor a && other is Actor b)
             {
-                return a.CampId != b.CampId;
+                return CheckIsEnemyCamp(a.CampId, b.CampId);
             }
             if (actor.Type == EntityType.Avatar && other.Type == EntityType.Monster)
                 return true;
@@ -65,6 +65,8 @@ namespace TaoTie
                 return false;
             if (actor is Actor a && other is Actor b)
             {
+                // AllEnemy 与任何阵营（含自身）都敌对，因此永远不算队友。
+                if (a.CampId == CampConst.AllEnemy || b.CampId == CampConst.AllEnemy) return false;
                 return a.CampId == b.CampId;
             }
             return false;
@@ -91,7 +93,8 @@ namespace TaoTie
         /// <returns></returns>
         public static bool CheckIsEnemyCamp(uint campId1,uint campId2)
         {
-            //todo:
+            // AllEnemy = 与所有阵营敌对，包括与自己同类（两个 AllEnemy 相交也判敌对）。
+            if (campId1 == CampConst.AllEnemy || campId2 == CampConst.AllEnemy) return true;
             return campId1 != campId2;
         }
 

@@ -11,9 +11,17 @@ namespace TaoTie
 
         private Queue<ETTask> waitFinishTask;
         private Transform attachPoint;
+
+        /// <summary>
+        /// EnableRenderer(false) 关闭前的 enabled 快照（null = 当前没有隐藏）。
+        /// 特效实例同样走 prefab 池复用，带着"Renderer 全关"的状态回收会让下一次借出的特效隐形。
+        /// </summary>
+        private bool[] hiddenRendererState;
+
         #region override
         public void Init(string path)
         {
+            hiddenRendererState = null;
             LoadGameObjectAsync(path).Coroutine();
         }
         private async ETTask LoadGameObjectAsync(string path)
@@ -59,6 +67,7 @@ namespace TaoTie
             Messager.Instance.RemoveListener<SceneEntity, Vector3>(Id, MessageId.ChangeScaleEvt, OnChangeScale);
             if (EntityView != null)
             {
+                RestoreHiddenRenderer();
                 GameObjectPoolManager.GetInstance().RecycleGameObject(EntityView.gameObject);
                 EntityView = null;
             }
@@ -166,15 +175,40 @@ namespace TaoTie
                 // includeInactive=true：特效常靠 GameObject.active 关闭，默认重载会漏掉它们，
                 // 导致关掉 N 个、开回少于 N 个，残留的 Renderer 永久 enabled=false。
                 var renders = this.EntityView.GetComponentsInChildren<Renderer>(true);
+                if (!enable && hiddenRendererState == null)
+                {
+                    hiddenRendererState = new bool[renders.Length];
+                    for (int i = 0; i < renders.Length; i++)
+                        hiddenRendererState[i] = renders[i].enabled;
+                }
                 for (int i = 0; i < renders.Length; i++)
                 {
                     renders[i].enabled = enable;
                 }
+                if (enable) hiddenRendererState = null;
             }
             finally
             {
                 coroutineLock?.Dispose();
             }
+        }
+
+        /// <summary>按隐藏前的快照还原 Renderer.enabled（同步，回收路径不能 await）。</summary>
+        private void RestoreHiddenRenderer()
+        {
+            if (hiddenRendererState == null) return;
+            if (EntityView == null)
+            {
+                hiddenRendererState = null;
+                return;
+            }
+            var renders = EntityView.GetComponentsInChildren<Renderer>(true);
+            int count = Mathf.Min(renders.Length, hiddenRendererState.Length);
+            for (int i = 0; i < count; i++)
+            {
+                renders[i].enabled = hiddenRendererState[i];
+            }
+            hiddenRendererState = null;
         }
     }
 }
