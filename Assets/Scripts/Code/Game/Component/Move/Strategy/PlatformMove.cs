@@ -5,7 +5,11 @@ namespace TaoTie
 {
     public class PlatformMove: MoveStrategy<ConfigPlatformMove>,IMoveStrategy<SceneGroup>
     {
-        public override bool OverrideUpdate => true;
+        /// <summary>
+        /// UseMoveComponent 点需要把 CharacterInput 留给实体自己的 MoveComponent 消费，
+        /// 此时不能屏蔽 MoveComponent.UpdateInternal；旧通道仍由 PlatformMove 直接写 Position。
+        /// </summary>
+        public override bool OverrideUpdate => !driveByMoveComponent;
         /// <summary>
         /// 可为空，为空路径表示世界坐标
         /// </summary>
@@ -94,6 +98,22 @@ namespace TaoTie
 
         /// <summary> 是否需要广播角色靠近事件 </summary>
         private bool hasAvatarNearEvent;
+
+        #endregion
+
+        #region MoveComponent 驱动通道（UseMoveComponent）
+
+        /// <summary>当前点是否交给实体自身 MoveComponent 驱动</summary>
+        private bool driveByMoveComponent;
+        /// <summary>当前点是否已进入到达范围</summary>
+        private bool arrived;
+        private float arriveTime;
+        /// <summary>上一帧指向目标点的向量，用于检测单帧越过目标点</summary>
+        private Vector3 lastToTarget;
+        /// <summary>路线未配 ArriveRange 时，MoveComponent 通道的兜底到达半径</summary>
+        private const float MoveComponentArriveRange = 0.25f;
+        /// <summary>接管前 CharacterInput.RotateSpeed 的原值（&lt;0 表示未接管）</summary>
+        private float driveRotateSpeed = -1f;
 
         #endregion
 
@@ -198,6 +218,7 @@ namespace TaoTie
             this.needTime = 0;
             this.speed = 0;
             this.n = 0;
+            this.driveByMoveComponent = false;
             this.turnTime = 0;
             this.moveAngularSpeed = 0;
             this.axis = default;
@@ -212,6 +233,13 @@ namespace TaoTie
             delayTillTime = 0;
             delay = 0;
             enable = false;
+            IsStart = false;
+            IsPause = false;
+            arrived = false;
+            arriveTime = 0;
+            lastToTarget = Vector3.zero;
+            EndDrive();
+            ClearMoveComponentInput();
         }
         
         
@@ -297,7 +325,11 @@ namespace TaoTie
                 }
             }
 
-            if (!useAnimMove)
+            if (driveByMoveComponent)
+            {
+                OnUpdateWithMoveComponent(nowtime);
+            }
+            else if (!useAnimMove)
             {
                 OnUpdateWithVelocity(nowtime);
             }
@@ -435,6 +467,171 @@ namespace TaoTie
         }
 
         /// <summary>
+        /// UseMoveComponent 通道：本策略只负责选点、下发方向、判定到达；
+        /// 实际位移由实体自己的 MoveComponent 完成（Simple/Rigidbody 走 Direction×自身 Speed，
+        /// Animator 走根运动 + FSM MotionFlag），PlatformMove 不再写 Position。
+        /// </summary>
+        private void OnUpdateWithMoveComponent(float nowtime)
+        {
+            Unit unit = parent as Unit;
+            var input = moveComponent?.CharacterInput;
+            if (unit == null || input == null) return;
+
+            float lastUpdateTime = this.updateTime;
+            this.updateTime = nowtime;
+            if (!this.enable)
+            {
+                this.startTime += this.updateTime - lastUpdateTime;
+                ClearMoveComponentInput();
+                return;
+            }
+
+            // 硬控期间不继续下发移动意图：移动/动画通道各自还会在消费点拦一次，这里提前清一遍
+            // 是为了让动画通道立刻把 MotionFlag 切回待机，避免"被眩晕但原地跑步"。
+            var control = parent.GetComponent<ControlComponent>();
+            if (control != null && !control.CanDo(ControlFlag.Move))
+            {
+                ClearMoveComponentInput();
+                return;
+            }
+
+            if (driveRotateSpeed < 0f)
+            {
+                driveRotateSpeed = input.RotateSpeed;
+            }
+            // CalculateLookDirection 把 Direction.x/z 当局部输入，和 SimpleMove 把 Direction 当世界方向冲突；
+            // 这里统一用世界方向下发，并关掉基类转向，由本策略直接写朝向（根运动通道按此朝向重定向）。
+            input.RotateSpeed = 0f;
+            // 固化路径在部署期已完成路塔互斥，运行期跳过 ORCA/墙/地形/角色互斥约束。
+            // 否则镜像叠在同一起点时 ConstrainActor 会把位移几何投影到零（速度非零但 pos 不动）。
+            moveComponent.SkipConstraint = true;
+
+            Vector3 targetPos = this.NextTarget.GetPosition(sceneGroup);
+            Vector3 to = targetPos - parent.Position;
+            float arriveRangeSq = sqlArriveRange > 0f
+                ? sqlArriveRange
+                : MoveComponentArriveRange * MoveComponentArriveRange;
+
+            if (!arrived)
+            {
+                bool crossed = lastToTarget.sqrMagnitude > 1e-8f && Vector3.Dot(lastToTarget, to) <= 0f;
+                if (to.sqrMagnitude > arriveRangeSq && !crossed)
+                {
+                    Vector3 dir = to;
+                    dir.y = 0f;
+                    if (dir.sqrMagnitude > 1e-8f)
+                    {
+                        dir.Normalize();
+                        if (control == null || control.CanDo(ControlFlag.Turn))
+                        {
+                            unit.Rotation = Quaternion.LookRotation(dir, Vector3.up);
+                        }
+                        input.MotionDirection = MotionDirection.Forward;
+                        input.Direction = dir;
+                        input.FaceDirection = dir;
+                        // Simple/Rigidbody 的位移速度取自自身 NumericType.Speed，倍率保持 1；
+                        // Animator 的根运动速度按 AI 的统一口径用 Speed 作为播放/速度倍率。
+                        input.SpeedScale = useAnimMove ? GetNumericSpeed(unit) : 1f;
+                        var fsm = parent.GetComponent<FsmComponent>();
+                        if (fsm != null)
+                        {
+                            int flag = NextTarget.SpeedLevel > 0 ? NextTarget.SpeedLevel : (int)MotionFlag.Run;
+                            fsm.SetData(FSMConst.MotionFlag, flag);
+                            fsm.SetData(FSMConst.MotionDirection, (int)MotionDirection.Forward);
+                        }
+                    }
+                    lastToTarget = to;
+                    return;
+                }
+
+                arrived = true;
+                arriveTime = nowtime;
+                BroadcastPointReach(unit);
+            }
+
+            // 抵达后停止下发移动意图；动画通道必须同时清 MotionFlag，否则会原地踏步
+            ClearMoveComponentInput();
+            if (nowtime - arriveTime < waitTime) return;
+            if (reachStop)
+            {
+                Pause();
+                return;
+            }
+
+            if (this.n >= this.targets.Length - 1)
+            {
+                if (this.targets.Length > 0) unit.Position = targetPos;
+                if (routeType == RouteType.OneWay)
+                {
+                    this.Clear();
+                    return;
+                }
+                this.n = 0; //终点作为起点
+                if (routeType == RouteType.Reciprocate)
+                {
+                    isBack = !isBack;
+                }
+            }
+
+            this.SetNextTarget();
+        }
+
+        /// <summary>读取实体自身移速；Animator 通道按 AI 口径作为动画速度倍率，未配时退化 1。</summary>
+        private static float GetNumericSpeed(Unit unit)
+        {
+            var nc = unit.GetComponent<NumericComponent>();
+            float speed = nc != null ? nc.GetAsFloat(NumericType.Speed) : 0f;
+            return speed > 0f ? speed : 1f;
+        }
+
+        /// <summary>到达事件与旧通道共用同一口径：一个点只广播一次。</summary>
+        private void BroadcastPointReach(Unit unit)
+        {
+            if (!hasReachEvent || hadBroadcastReachEvent) return;
+            var sceneGroupActor = unit.GetComponent<SceneGroupActorComponent>();
+            if (sceneGroupActor != null)
+            {
+                Messager.Instance.BroadcastNextFrame(sceneGroupActor.SceneGroup.Id, MessageId.SceneGroupEvent, new PlatformReachPointEvt
+                {
+                    ActorId = sceneGroupActor.LocalId,
+                    RouteId = route.LocalId,
+                    PointIndex = NextTarget.Index,
+                });
+            }
+            onReachEvent?.Invoke();
+            hadBroadcastReachEvent = true;
+        }
+
+        /// <summary>清掉下发给实体 MoveComponent 的移动意图；动画通道同时切回待机。</summary>
+        private void ClearMoveComponentInput()
+        {
+            if (moveComponent != null) moveComponent.SkipConstraint = false;
+            var input = moveComponent?.CharacterInput;
+            if (input != null)
+            {
+                input.Direction = Vector3.zero;
+                input.FaceDirection = Vector3.zero;
+                input.MotionDirection = MotionDirection.Idle;
+            }
+            var fsm = parent?.GetComponent<FsmComponent>();
+            if (fsm != null && fsm.KeyExist(FSMConst.MotionFlag))
+            {
+                fsm.SetData(FSMConst.MotionFlag, (int)MotionFlag.Idle);
+                fsm.SetData(FSMConst.MotionDirection, (int)MotionDirection.Idle);
+            }
+        }
+
+        /// <summary>退出 MoveComponent 通道时归还 CharacterInput.RotateSpeed。</summary>
+        private void EndDrive()
+        {
+            if (moveComponent != null) moveComponent.SkipConstraint = false;
+            if (driveRotateSpeed < 0f) return;
+            var input = moveComponent?.CharacterInput;
+            if (input != null) input.RotateSpeed = driveRotateSpeed;
+            driveRotateSpeed = -1f;
+        }
+
+        /// <summary>
         /// 设置下一个路径点
         /// </summary>
         private void SetNextTarget()
@@ -443,7 +640,17 @@ namespace TaoTie
             ++this.n;
 
             hadBroadcastReachEvent = false;
-            //移动速度
+            bool wasDrive = driveByMoveComponent;
+            driveByMoveComponent = NextTarget.UseMoveComponent;
+            arrived = false;
+            arriveTime = 0f;
+            lastToTarget = Vector3.zero;
+            if (!driveByMoveComponent)
+            {
+                EndDrive();
+                ClearMoveComponentInput();
+            }
+            //移动速度（MoveComponent 通道忽略，速度取自实体自身）
             this.speed = NextTarget.TargetVelocity;
 
             //指向目标点的向量
@@ -456,7 +663,13 @@ namespace TaoTie
             //更新起始时间
             this.startTime += this.needTime + this.waitTime;
             //更新需要移动的时间
-            this.needTime = distance / this.speed;
+            this.needTime = driveByMoveComponent ? 0f : distance / this.speed;
+            // 从 MoveComponent 切回旧通道时，以当前时刻/位置重新起算，避免用旧 needTime 直接跳到终点
+            if (wasDrive && !driveByMoveComponent)
+            {
+                this.startTime = GameTimerManager.Instance.GetTimeNow() / 1000f;
+                this.updateTime = this.startTime;
+            }
             // 到达后等待时间
             this.waitTime = NextTarget.WaitTime;
             // 达到后等待
@@ -465,6 +678,9 @@ namespace TaoTie
             this.hasReachEvent = NextTarget.HasReachEvent;
             // 角色靠近广播
             this.hasAvatarNearEvent = reachStop || NextTarget.HasAvatarNearEvent;
+
+            // MoveComponent 通道的朝向由 OnUpdateWithMoveComponent 每帧按世界方向下发
+            if (driveByMoveComponent) return;
 
             if (rotType == RotType.ROT_AUTO || (n == 0 && rotType != RotType.ROT_NONE))
             {
@@ -658,6 +874,12 @@ namespace TaoTie
             this.needTime = 0;
             this.waitTime = 0;
             route = null;
+            arrived = false;
+            arriveTime = 0f;
+            lastToTarget = Vector3.zero;
+            driveByMoveComponent = false;
+            EndDrive();
+            ClearMoveComponentInput();
         }
 
         public void Pause()
@@ -668,6 +890,7 @@ namespace TaoTie
                 onMoveStateChange?.Invoke(false);
             }
             enable = false;
+            ClearMoveComponentInput();
         }
 
         /// <summary>

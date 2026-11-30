@@ -92,6 +92,7 @@ namespace TaoTie
         
         private void Remove(Actor unit)
         {
+            if (unit == null) return;
             if (unitIdUnits.TryGetValue(unit.Id, out var aiComponent))
             {
                 localAvatarAwareEnemies.Remove(aiComponent);

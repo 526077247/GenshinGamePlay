@@ -35,6 +35,7 @@
 
         private void OnBeKill(ConfigDie configDie, DieStateFlag flag)
         {
+            RemoveFromSceneGroup();
             Messager.Instance.Broadcast(sceneGroupId, MessageId.SceneGroupEvent, new AnyMonsterDieEvent()
             {
                 ActorId = LocalId

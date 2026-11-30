@@ -22,13 +22,19 @@ namespace TaoTie
         [LabelText("到达该点后等待时间")]
         [ProtoMember(2)] public float WaitTime;
 
+        /// <summary>
+        /// true：本点由实体自身的 MoveComponent 驱动（Simple/Rigidbody 走 Direction×自身 Speed，
+        /// Animator 走根运动 + FSM MotionFlag），PlatformMove 只下发方向并在到达范围内切点；
+        /// false：沿用 PlatformMove 自行按 TargetVelocity 插值写 Position 的旧通道。
+        /// </summary>
         [DisableInEditorMode]
-        [LabelText("使用动画移动")]
-        [ProtoMember(3)]public bool UseAnimMove;//todo:
-        [ShowIf("@"+nameof(UseAnimMove))]
+        [LabelText("使用实体MoveComponent移动")]
+        [ProtoMember(3)]public bool UseMoveComponent;
+        [LabelText("动画档位(MotionFlag:1走/2跑，0=跑)")]
+        [ShowIf("@"+nameof(UseMoveComponent))]
         [ProtoMember(4)] public int SpeedLevel;
         [LabelText("移动速度（m/s）")]
-        [ShowIf("@!"+nameof(UseAnimMove))][MinValue(0.1f)]
+        [ShowIf("@!"+nameof(UseMoveComponent))][MinValue(0.1f)]
         [ProtoMember(5, IsRequired = true)] public float TargetVelocity = 2;
 
         [LabelText("有最终抵达事件")]

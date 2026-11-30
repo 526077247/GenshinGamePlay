@@ -11,6 +11,7 @@ namespace TaoTie
         #region CameraStack
         /// <summary>相机输入提供器：统一创建/刷新/销毁，所有 Runner 共享消费其 Current 快照</summary>
         public ICameraInputProvider Input { get; private set; }
+
         private Dictionary<Type, Type> configRunnerType;
 
         private int defaultCameraId;
@@ -108,10 +109,18 @@ namespace TaoTie
                         cameraStack.Pop().Dispose();
                     }
                     if (cameraStack.Count <= 0) return;
-                    blender = CreateCameraState(curCameraState as NormalCameraState, cameraStack.Peek() as NormalCameraState,
-                        true);
-                    cameraStack.Push(blender);
-                    SetCurCameraState(blender);
+                    var toState = cameraStack.Peek() as NormalCameraState;
+                    var fromState = EnsureBlendFrom(curCameraState, toState);
+                    if (fromState == null || toState == null)
+                    {
+                        SetCurCameraState(cameraStack.Peek());
+                    }
+                    else
+                    {
+                        blender = CreateCameraState(fromState, toState, true);
+                        cameraStack.Push(blender);
+                        SetCurCameraState(blender);
+                    }
                 }
             }
             else if(top.IsOver)//播放完毕，需要变换相机机位
@@ -145,10 +154,18 @@ namespace TaoTie
                         cameraStack.Pop().Dispose();
                     }
                     if (cameraStack.Count <= 0) return;
-                    blender = CreateCameraState(top as NormalCameraState, cameraStack.Peek() as NormalCameraState,
-                        false);
-                    cameraStack.Push(blender);
-                    SetCurCameraState(blender);
+                    var toState = cameraStack.Peek() as NormalCameraState;
+                    var fromState = EnsureBlendFrom(top, toState);
+                    if (fromState == null || toState == null)
+                    {
+                        SetCurCameraState(cameraStack.Peek());
+                    }
+                    else
+                    {
+                        blender = CreateCameraState(fromState, toState, false);
+                        cameraStack.Push(blender);
+                        SetCurCameraState(blender);
+                    }
                 }
             }
 
@@ -201,6 +218,26 @@ namespace TaoTie
             var state = BlenderCameraState.Create(from, to, isEnter);
             states.Add(state.Id,state);
             return state;
+        }
+
+        /// <summary>
+        /// 取相机过渡的起点。连续切机位时 curCameraState 还是上一次的 BlenderCameraState，
+        /// 直接 as NormalCameraState 会得到 null，传进 BlenderCameraState.Create 后在读 From.Data 时空引用。
+        /// 此时用当前画面快照造一份临时起点（不进相机栈，过渡结束时由 Blender 回收），从当前镜头继续过渡；
+        /// 没有有效快照/目标时返回 null，调用方直接切机位、不播过渡。
+        /// </summary>
+        private NormalCameraState EnsureBlendFrom(CameraState cur, NormalCameraState to)
+        {
+            var from = cur as NormalCameraState;
+            if (from != null && !from.IsDispose && from.Data != null) return from;
+
+            var snapshot = cur?.Data;
+            if (snapshot == null || to == null || to.IsDispose || to.Data == null || to.Config == null) return null;
+
+            from = CreateCameraState(to.Config, to.Priority);
+            from.Data.Lerp(snapshot, snapshot, 1f); // 保持 runner 持有的 Data 引用不变，只把当前画面拷进去
+            from.IsOver = true;                     // 临时起点不在相机栈里，由 BlenderCameraState.Dispose 回收
+            return from;
         }
 
         /// <summary>

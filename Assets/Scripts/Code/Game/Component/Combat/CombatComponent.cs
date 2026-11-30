@@ -256,46 +256,43 @@ namespace TaoTie
         /// <param name="dieType"></param>
         public void DoKill(long killerID, DieStateFlag dieType)
         {
-            DieStateFlag = dieType;
-            Messager.Instance.Broadcast(Id, MessageId.OnBeKill, config?.Die, dieType);
-            Messager.Instance.Broadcast(0, MessageId.OnBeKill, GetParent<Actor>());
-            OnBeKill();
-            if(killerID != Id)
-                Messager.Instance.Broadcast(killerID, MessageId.OnKill, Id);
-        }
-
-        public void OnBeKill()
-        {
-            CanBeHit = false;
+            var host = parent;
+            if (host == null) return;
+            long selfId = host.Id;
+            var actor = host as Actor;
+            var unit = host as Unit;
             var configDie = config?.Die;
-            if (configDie != null)
+            bool selfKill = killerID == selfId;
+            DieStateFlag = dieType;
+            CanBeHit = false;
+
+            Messager.Instance.Broadcast(0, MessageId.OnBeKill, actor);
+            Messager.Instance.Broadcast(selfId, MessageId.OnBeKill, configDie, dieType);
+
+            if (!host.IsDispose)
             {
-                var unit = GetParent<Unit>();
-                if (unit == null) return;
-                bool delayRecycle = configDie.DieEndTime != 0;
-                
-                if (delayRecycle)
+                if (configDie == null)
+                {
+                    host.Dispose();
+                }
+                else if (unit != null)
                 {
                     if (configDie.DieEndTime > 0)
                     {
-                        parent.DelayDispose(configDie.DieEndTime);
+                        host.DelayDispose(configDie.DieEndTime);
+                        Dispose();
                     }
                     else
                     {
-                        parent.Dispose();
+                        host.Dispose();
                     }
-                    Dispose();
-                }
-                else
-                {
-                    parent.Dispose();
                 }
             }
-            else
-            {
-                parent.Dispose();
-            }
+
+            if (!selfKill)
+                Messager.Instance.Broadcast(killerID, MessageId.OnKill, selfId);
         }
+
 
         public Entity GetAttackTarget()
         {

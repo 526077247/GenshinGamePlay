@@ -264,7 +264,7 @@ namespace TaoTie
 
                 if (0 >= polys.Count)
                 {
-                    return true;
+                    return false;
                 }
             
                 // In case of partial path, make sure the end point is clamped to the last polygon.

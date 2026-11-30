@@ -44,10 +44,20 @@ namespace TaoTie
                 {
                     if (pathQuery.Status == QueryStatus.Success)
                     {
-                        innerState = GoToTaskState.Moving;
-                        index = 0;
-                        destination = pathQuery.Corners[index];
-                        handler.ForceLookAt();
+                        if (pathQuery.Corners == null || pathQuery.Corners.Count == 0)
+                        {
+                            Log.Warning($"[GoToTask] 寻路成功但无路径点，按失败处理 目标={destination}");
+                            Stopped = true;
+                            state = LocoTaskState.Finished;
+                            handler.UpdateMotionFlag(MotionFlag.Idle);
+                        }
+                        else
+                        {
+                            innerState = GoToTaskState.Moving;
+                            index = 0;
+                            destination = pathQuery.Corners[index];
+                            handler.ForceLookAt();
+                        }
                     }
                     else if (pathQuery.Status == QueryStatus.Fail)
                     {
