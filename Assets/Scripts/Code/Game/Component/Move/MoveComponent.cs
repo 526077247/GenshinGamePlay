@@ -285,9 +285,20 @@ namespace TaoTie
                 if (col == null) continue;
                 Vector3 dir = col.ClosestPoint(center) - center;
                 dir.y = 0f;
-                if (dir.sqrMagnitude < 1e-6f) continue;
+                if (dir.sqrMagnitude < 1e-6f)
+                {
+                    // 中心已钻进碰撞体内部时 ClosestPoint 返回中心自身，法线取不到，
+                    // 直接 continue 会让脱困方向恒为零、实体永远卡在障碍里。改用 bounds 中心
+                    // 指向自身的外侧作脱困方向，保证完全嵌入时也能推出来。
+                    Vector3 outDir = new Vector3(center.x - col.bounds.center.x, 0f, center.z - col.bounds.center.z);
+                    dir = outDir.sqrMagnitude > 1e-6f ? outDir : Vector3.forward;
+                    penetration = Mathf.Max(penetration, radius);
+                }
+                else
+                {
+                    penetration = Mathf.Max(penetration, dir.magnitude);
+                }
                 escape += dir.normalized;
-                penetration = Mathf.Max(penetration, dir.magnitude);
             }
 
             if (escape.sqrMagnitude < 1e-6f) return;
@@ -346,9 +357,12 @@ namespace TaoTie
             Vector3 escapeDir = GetEscapeDirection(origin, radius, WallSkin, constraintWallLayer);
             if (escapeDir != Vector3.zero)
             {
+                // 起步已嵌入障碍：不能只把朝障碍的分量投影掉就 return——完全嵌入时剩余切向≈0，
+                // 位移被清零，实体贴着障碍原地磨出不来。改为先沿脱困方向退一步，再叠加切向滑动。
                 float into = Mathf.Min(Vector3.Dot(flat, escapeDir), 0f);
-                flat -= escapeDir * into;
-                return new Vector3(flat.x, displacement.y, flat.z);
+                Vector3 tangent = flat - escapeDir * into;
+                Vector3 escaped = tangent + escapeDir * WallSkin;
+                return new Vector3(escaped.x, displacement.y, escaped.z);
             }
 
             Vector3 rem = flat;
@@ -403,7 +417,13 @@ namespace TaoTie
                 if (col == null) continue;
                 Vector3 dir = col.ClosestPoint(center) - center;
                 dir.y = 0f;
-                if (dir.sqrMagnitude < 1e-6f) continue;
+                if (dir.sqrMagnitude < 1e-6f)
+                {
+                    // 与 ResolveEmbedding 同口径：完全嵌入时 ClosestPoint 拿到的是中心自身，
+                    // 必须改用 bounds 中心指向自身的外侧，否则脱困方向为零、起步重叠分支失效。
+                    Vector3 outDir = new Vector3(center.x - col.bounds.center.x, 0f, center.z - col.bounds.center.z);
+                    dir = outDir.sqrMagnitude > 1e-6f ? outDir : Vector3.forward;
+                }
                 escape += dir.normalized;
             }
 

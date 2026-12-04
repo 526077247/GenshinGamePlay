@@ -162,8 +162,13 @@ namespace TaoTie
 			if (!knowledge.MoveKnowledge.CanMove) return false;
 			if (knowledge.TargetKnowledge.TargetEntity == null) return false;
 			if (knowledge.TargetKnowledge.TargetLKP == null) return false;
-			return knowledge.ThreatLevel >= ThreatLevel.Alert
-			       && knowledge.TargetKnowledge.HasPath == AITargetHasPathType.Success;
+			if (knowledge.ThreatLevel < ThreatLevel.Alert) return false;
+			// 不再用 HasPath 作为追击门槛。HasPath 只是 AITargetUpdater 对"目标最后感知位置
+			// 能否直线到达"的单一线段检测（Link 寻路下就是一条 Linecast），目标切换时它会在
+			// Invalid / Failed 之间抖动；而真正执行追击的 CombatFixedMoveInfo 走 GoToTask
+			// 自己的寻路任务（UseNavmesh=Auto），完全不读这里的 HasPath。
+			// 这里只保留有目标 / 有 LKP / 已进战斗三个前提，避障交给 MoveComponent 与 GoToTask。
+			return true;
 		}
 
 		/// <summary> 近战冲锋条件。对应 AITactic.MeleeCharge / MoveDecision.MeleeCharge。

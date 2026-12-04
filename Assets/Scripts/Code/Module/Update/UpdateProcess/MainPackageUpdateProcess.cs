@@ -32,8 +32,8 @@ namespace TaoTie
             }
 
             // 非网络运行模式下跳过。
-            if (PackageManager.Instance.PlayMode == EPlayMode.WebPlayMode && 
-                PackageManager.Instance.PlayMode == EPlayMode.HostPlayMode)
+            if (PackageManager.Instance.PlayMode != EPlayMode.WebPlayMode && 
+                PackageManager.Instance.PlayMode != EPlayMode.HostPlayMode)
             {
                 Log.Info("非网络运行模式");
                 return UpdateRes.Over;

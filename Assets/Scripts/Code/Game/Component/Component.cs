@@ -25,6 +25,14 @@ namespace TaoTie
         protected Entity parent { get; private set; }
         public long Id => parent != null ? parent.Id : 0;
         private long timerId;
+
+        /// <summary>
+        /// 组件多例的 name（<c>Entity.AddComponent&lt;T&gt;(name, …)</c> 写入）。
+        /// 无 name 的单例轨道为空串 ""。由 Entity 在挂载时写入、AfterDestroy 时重置，
+        /// 供 Dispose / RemoveComponent 反查实例挂在哪个轨道（多例轨道必须靠它定位）。
+        /// </summary>
+        internal string Name { get; set; }
+
         public void BeforeInit(Entity entity)
         {
             IsDispose = false;
@@ -51,6 +59,7 @@ namespace TaoTie
         public void AfterDestroy()
         {
             parent = null;
+            Name = null;
             ObjectPool.Instance.Recycle(this);
         }
 
@@ -63,7 +72,7 @@ namespace TaoTie
             (this as IComponentDestroy)?.Destroy();
             if (parent != null)
             {
-                parent.RemoveComponent(GetType());
+                parent.RemoveComponent(this);
             }
             AfterDestroy();
         }

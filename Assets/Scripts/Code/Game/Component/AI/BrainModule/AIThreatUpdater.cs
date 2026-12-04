@@ -24,6 +24,18 @@ namespace TaoTie
         private bool forceLeaveCombat = false;
 
         /// <summary>
+        /// 距离权重下限/上限：贴脸目标最多放大 2 倍。
+        /// 下限必须足够小——FeelRange 只有 1m，若下限取 0.35，距离超过 1/0.35≈2.86m 后
+        /// 所有目标权重全部封底，中间区域（3~6m）的目标在评分上无法区分远近，
+        /// 表现为「站在两者之间算不出目标、决策树落 Move:0 站桩」。取 0.05 让 1~15m
+        /// （ViewRange）全程保持距离梯度；超距目标本就会被 ClearThreatTargetDistance 清掉。
+        /// </summary>
+        private const float THREAT_DISTANCE_WEIGHT_MIN = 0.05f;
+        private const float THREAT_DISTANCE_WEIGHT_MAX = 2f;
+        /// <summary>当前目标粘性：换目标时当前 mainTarget 的有效威胁额外放大，形成滞后区间，避免距离相近时来回切换。</summary>
+        private const float CURRENT_TARGET_STICKY_BONUS = 1.1f;
+
+        /// <summary>
         /// 无源受击的警戒值（不知道谁打的，只知道「被打了」）。
         ///
         /// 为什么不塞进 candidateList/threatList：那两个列表都以实体 Id 为键，
@@ -411,7 +423,12 @@ namespace TaoTie
             {
                 if (threatList.ContainsKey(candidate.Value.Id))
                     continue;
-                candidate.Value.IncreaseThreat(candidate.Value.Temperature);
+                // 入表威胁值用「入表瞬间的全局温度」而非目标自身温度。
+                // 全场已被某个高威胁目标顶到 Alert 后，后进目标自身温度可能还很低，
+                // 记自身温度会把威胁值定格在低位，永远抢不到 mainTarget。
+                // 全局温度 >= Alert 说明 AI 已进入战斗，所有在场敌人按同一基准计入威胁；
+                // 目标间的区分交给 SelectTarget 的距离权重，而不是入表时机。
+                candidate.Value.IncreaseThreat(knowledge.Temperature);
                 threatList.Add(candidate.Value.Id, candidate.Value);
             }
             
@@ -432,6 +449,23 @@ namespace TaoTie
             }
         }
 
+        /// <summary>
+        /// 有效威胁 = 威胁值 × 距离权重。以 FeelRange（全向近身感知距离）为基准：
+        /// 近身内越近权重越高，超出后按基准/距离衰减。所有威胁目标一律走同一规则 —— 谁近就打谁。
+        /// </summary>
+        private float GetEffectiveThreat(ThreatInfo threat)
+        {
+            var entity = knowledge.Entity;
+            var feelRange = knowledge.SensingKnowledge.FeelRange;
+            if (entity == null || feelRange <= 0f)
+                return threat.ThreatValue;
+
+            var distance = Vector3.Distance(entity.Position, threat.ThreatPos);
+            var weight = Mathf.Clamp(feelRange / Mathf.Max(distance, 0.1f),
+                THREAT_DISTANCE_WEIGHT_MIN, THREAT_DISTANCE_WEIGHT_MAX);
+            return threat.ThreatValue * weight;
+        }
+
         private void SelectTarget()
         {
             if (threatList.Count <= 0)
@@ -446,17 +480,25 @@ namespace TaoTie
                 long oldThreatTargetID = -1;
 
                 topThreat = null;
+                var topEffectiveThreat = 0f;
                 foreach (var item in threatList)
                 {
-                    if (topThreat == null || item.Value.ThreatValue > topThreat.ThreatValue)
+                    var effective = GetEffectiveThreat(item.Value);
+                    if (topThreat == null || effective > topEffectiveThreat)
                     {
                         topThreat = item.Value;
+                        topEffectiveThreat = effective;
                     }
                 }
 
                 if (mainTarget != topThreat)
                 {
-                    if (mainTarget == null || topThreat.ThreatValue > 1.2f * mainTarget.ThreatValue)
+                    // 当前目标带粘性加权：只有新目标的有效威胁明显超过它才切换。
+                    // 距离相近时形成滞后区间，避免 AI 因距离抖动在两个目标间反复转向。
+                    var mainEffectiveThreat = mainTarget != null
+                        ? GetEffectiveThreat(mainTarget) * CURRENT_TARGET_STICKY_BONUS
+                        : 0f;
+                    if (mainTarget == null || topEffectiveThreat > mainEffectiveThreat)
                     {
                         oldThreatTargetID = mainTarget != null ? mainTarget.Id : -1;
                         mainTarget = topThreat;

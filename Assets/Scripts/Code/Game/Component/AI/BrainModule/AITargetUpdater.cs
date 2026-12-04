@@ -38,51 +38,63 @@ namespace TaoTie
 
         private void Collect(AITargetKnowledge tk)
         {
-            bool isSetCombatAttackTarget = false;
-
             var mainThreat = knowledge.ThreatKnowledge.MainThreat;
 
             if (mainThreat != null)
             {
-                if (tk.TargetEntity == null)
+                if (tk.TargetEntity == null || tk.TargetEntity.Id != mainThreat.Id)
                 {
                     tk.SetEntityTarget(AITargetSource.Threat, mainThreat.Id, aiComponent);
-                    isSetCombatAttackTarget = true;
+                    // SetEntityTargetInternal 会把 TargetLKP 清空。新目标此刻若已不在 EnemySensibles
+                    // （转身/视锥外、被遮挡），Process 就没有任何地方回填 LKP：
+                    // IsCombatFixedMoveValid 因 TargetLKP==null 为假 → 决策树落 Move:0；
+                    // CombatFixedMoveInfo.StartMove 也直接 Idle。ThreatPos 本身就是该目标上一次被
+                    // 感知到的位置，拿它做初始 LKP 只是把威胁记忆里的最后位置交回追踪模块，
+                    // 随后被 Process 的正常感知刷新覆盖。
+                    if (tk.TargetLKP == null && mainThreat.ThreatPos != Vector3.zero)
+                        tk.TargetLKP = mainThreat.ThreatPos;
                 }
-                else
-                {
-                    if (tk.TargetEntity.Id != mainThreat.Id)
-                    {
-                        tk.SetEntityTarget(AITargetSource.Threat, mainThreat.Id, aiComponent);
-                        isSetCombatAttackTarget = true;
-                    }
 
-                    if (tk.TargetEntity.GetComponent<CombatComponent>() == null)
-                    {
-                        mainThreat.DecreaseThreat(ThreatInfo.THREATVAL_MAX);
-                    }
+                if (tk.TargetEntity != null && tk.TargetEntity.GetComponent<CombatComponent>() == null)
+                {
+                    mainThreat.DecreaseThreat(ThreatInfo.THREATVAL_MAX);
                 }
-                            
+
                 if (knowledge.ThreatKnowledge.Config.ClearThreatByLostPath)
                 {
                     var timeNow = GameTimerManager.Instance.GetTimeNow();
+                    // 寻路失败累计到一定时间才放弃该目标，交给 SelectTarget 按「距离×威胁度」重选；
+                    // 启动与检查必须是同一个计时器（原代码启动 LctByEntityDisappear 却检查
+                    // LctByFarDistance，后者由超距逻辑掌控，导致丢路径永远不触发重选）。
                     if (tk.HasPath == AITargetHasPathType.Failed)
-                        mainThreat.LctByEntityDisappear.Start(timeNow);
-                    if (mainThreat.LctByFarDistance.IsElapsed(timeNow, knowledge.ThreatKnowledge.Config.ClearThreatTimerByLostPath))
+                    {
+                        if (!mainThreat.LctByEntityDisappear.IsRunning())
+                            mainThreat.LctByEntityDisappear.Start(timeNow);
+                    }
+                    else
+                    {
+                        // 寻路恢复就清零累计，避免误清仍可达的目标。
+                        mainThreat.LctByEntityDisappear.Reset(timeNow);
+                        mainThreat.LctByEntityDisappear.Stop();
+                    }
+                    if (mainThreat.LctByEntityDisappear.IsElapsed(timeNow, knowledge.ThreatKnowledge.Config.ClearThreatTimerByLostPath))
                     {
                         mainThreat.DecreaseThreat(ThreatInfo.THREATVAL_MAX);
                     }
                 }
-            }
 
+                // 必须每帧重申，而不是只在目标切换时写一次：
+                // CombatComponent 的 attackTarget 会被死亡回收 / 显式 SetAttackTarget(0) / 选中权变化清掉，
+                // 清掉后目标 Id 没变，旧逻辑再也不会把目标写回去，表现就是「AI 追着目标但不打」。
+                aiComponent.SetCombatAttackTarget(mainThreat.Id);
+            }
             else
             {
+                bool hadEntityTarget = tk.TargetType == AITargetType.EntityTarget;
                 tk.ClearTarget(AITargetType.EntityTarget);
-            }
-
-            if (isSetCombatAttackTarget)
-            {
-                aiComponent.SetCombatAttackTarget(mainThreat.Id);
+                // 目标丢失也要通知战斗层，否则 CombatComponent 会一直抱着上一个目标不放。
+                if (hadEntityTarget)
+                    aiComponent.SetCombatAttackTarget(0);
             }
         }
 
@@ -112,11 +124,11 @@ namespace TaoTie
             if (knowledge.SensingKnowledge.EnemySensibles?.TryGetValue(tk.TargetID, out var sensible) == true)
             {
                 tk.HasLineOfSight = sensible.HasLineOfSight;
-                //能看见时刷新最后感知位置
-                if (tk.HasLineOfSight)
-                {
-                    tk.TargetLKP = targetPos;
-                }
+                // 只要在感知列表内（视觉 LOS 或 Feel 近身感知）就刷新最后感知位置。
+                // 旧逻辑只在视觉 LOS 为真时刷新：矮小静态目标贴身后 LOS 会高频抖动，
+                // LKP 不刷新 -> pathTarget 为空 -> 寻路任务被 dispose -> 决策树落到 Move=0 站桩。
+                // LOS 仍只供冲锋/面向移动条件使用。
+                tk.TargetLKP = targetPos;
             }
             //统一以最后感知位置(LKP)作为寻路/移动目的地；没有LKP即感知不到目标位置，不进行追踪
             var pathTarget = tk.TargetLKP;
@@ -130,7 +142,12 @@ namespace TaoTie
             targetPosXZ.y = 0;
             tk.TargetDistanceXZ = (posXZ - targetPosXZ).magnitude;
 
-            var dir = targetPosXZ - knowledge.CurrentPos;
+            // 水平方向向量：targetPosXZ.y 已置 0，自身位置也必须投影到同一水平面。
+            // 否则 dir.y = -CurrentPos.y（站在高台上就是很大的负值），dir 几乎纯竖直，
+            // SignedAngle 算出的 yaw/pitch 超过技能 CastCondition 的角度上限，贴脸目标反被过滤。
+            var selfPosXZ = knowledge.CurrentPos;
+            selfPosXZ.y = 0;
+            var dir = targetPosXZ - selfPosXZ;
             if (pathTarget != null)
             {
                 var pathPos = pathTarget.Value;

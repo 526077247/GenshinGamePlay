@@ -203,9 +203,26 @@ namespace TaoTie
 
         #region Public
 
+        /// <summary>
+        /// 把 AI 决策目标写入战斗锁定；0 表示目标丢失，清掉旧锁定。
+        /// 目标需敌对且可被选中才写，否则清 0，避免锁到死亡/不可选中的实体上。
+        /// </summary>
         public void SetCombatAttackTarget(long targetRuntimeID)
         {
-            OnSetCombatAttackTarget?.Invoke(targetRuntimeID);
+            var combat = knowledge?.CombatComponent;
+            if (combat == null) return;
+            if (targetRuntimeID <= 0)
+            {
+                combat.SetAttackTarget(0L, null);
+                return;
+            }
+            var self = GetParent<Unit>();
+            var target = self != null && self.Parent != null ? self.Parent.Get(targetRuntimeID) : null;
+            if (target != null && !target.IsDispose && AttackHelper.CheckIsEnemy(self, target)
+                && TargetHelper.CanBeSelected(target))
+                combat.SetAttackTarget(targetRuntimeID, null);
+            else
+                combat.SetAttackTarget(0L, null);
         }
         public long GetCombatAttackTarget()
         {

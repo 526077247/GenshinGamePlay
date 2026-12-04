@@ -36,6 +36,23 @@ namespace TaoTie
         public string AbilityName => string.IsNullOrEmpty(abilityNameOverride) ? SkillConfig.AbilityName : abilityNameOverride;
 
         /// <summary>
+        /// 安全读取 AbilityName：配置缺失（如运行时注入的表外技能 id）时不抛 NRE、不刷 Log.Error。
+        /// 用于遍历技能装配的容错路径。
+        /// </summary>
+        public bool TryGetAbilityName(out string name)
+        {
+            if (!string.IsNullOrEmpty(abilityNameOverride))
+            {
+                name = abilityNameOverride;
+                return true;
+            }
+            var cat = SkillConfigCategory.Instance;
+            var cfg = cat != null && cat.Contain(ConfigId) ? cat.Get(ConfigId) : null;
+            name = cfg != null ? cfg.AbilityName : null;
+            return !string.IsNullOrEmpty(name);
+        }
+
+        /// <summary>
         /// 吟唱时长(毫秒)，口径 = 进入起手 → 出伤害，<b>不含</b>收招段。&lt;=0 视为瞬发。
         /// 施法时通过 SetSpecials 注入技能 ability，由它的 DelayDoAction 计时。
         /// </summary>

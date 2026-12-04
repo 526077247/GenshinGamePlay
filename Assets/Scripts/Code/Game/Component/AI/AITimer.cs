@@ -32,6 +32,12 @@ namespace TaoTie
             startTick = currentTime;
         }
 
+        /// <summary>停止计时但未回收：IsRunning 变 false、IsElapsed 不再触发，下次 Start 可重新开始。</summary>
+        public void Stop()
+        {
+            started = false;
+        }
+
         public bool IsRunning()
         {
             return started;

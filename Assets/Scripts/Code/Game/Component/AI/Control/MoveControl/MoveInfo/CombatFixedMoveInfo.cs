@@ -31,6 +31,19 @@ namespace TaoTie
         public override void UpdateInternal(AILocomotionHandler taskHandler, AIKnowledge aiKnowledge, AIComponent lcai,
             AIManager aiManager)
         {
+            var tk = aiKnowledge.TargetKnowledge;
+            // 目标切换时 SetEntityTargetInternal 会清空 TargetLKP，GetUnit 对新 id 也可能暂时
+            // 取不到实体，下面两个分支会把 status 打成 Inactive。此时若 decision.Move 未变，
+            // MoveDecisionChanged 不再置位，Enter 也不会重来。故 Inactive 状态下只要目标与
+            // LKP 都恢复，就在这里自行重新起步。
+            if (status == Status.Inactive)
+            {
+                if (tk.TargetEntity != null && tk.TargetLKP != null)
+                {
+                    StartMove(taskHandler, aiKnowledge);
+                }
+                return;
+            }
             if (status != Status.Moving) return;
             if (aiKnowledge.TargetKnowledge.TargetEntity == null)
             {

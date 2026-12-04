@@ -65,19 +65,8 @@ namespace TaoTie
             unitIdUnits.Add(aiComponent.Id,aiComponent);
             allAIUnit.AddLast(aiComponent);
             var unit = aiComponent.GetParent<Actor>();
-            bool isNew = !campIdEntityTable.ContainsKey(unit.CampId);
             campIdEntityTable.Add(unit.CampId,unit);
-            if (isNew)
-            {
-                foreach (var item in campIdEntityTable)
-                {
-                    if (AttackHelper.CheckIsEnemyCamp(item.Key,unit.CampId))
-                    {
-                        campIdCampIdEntityTable.Add(unit.CampId,item.Key,item.Value);
-                        campIdCampIdEntityTable.Add(item.Key,unit.CampId,campIdEntityTable[unit.CampId]);
-                    }
-                }
-            }
+            RebuildEnemyTable();
         }
         
         public void RemoveAI(AIComponent aiComponent)
@@ -88,6 +77,7 @@ namespace TaoTie
             localAvatarAlertEnemies.Remove(aiComponent);
             allAIUnit.Remove(aiComponent);
             unitIdUnits.Remove(aiComponent.Id);
+            RebuildEnemyTable();
         }
         
         private void Remove(Actor unit)
@@ -101,6 +91,27 @@ namespace TaoTie
                 unitIdUnits.Remove(aiComponent.Id);
             }
             campIdEntityTable.Remove(unit.CampId,unit);
+            RebuildEnemyTable();
+        }
+
+        /// <summary>
+        /// 重建「我方阵营 -> 敌对阵营 -> 单位列表」交叉表。
+        /// 旧实现只在某个阵营第一次出现时填充一次，之后依赖 UnOrderMultiMap 内部 List 的引用共享：
+        /// SetLocalAvatar 会 Remove+Add 本地玩家，阵营列表被清空时整张 List 会被替换，
+        /// 交叉表还指着旧 List；后创建的同阵营单位就永远进不了 GetEnemies 的结果，
+        /// 表现就是「AI 感知不到、也不攻击这些单位」。增删单位后重建，感知仍走 AI 自己的 camp 表。
+        /// </summary>
+        private void RebuildEnemyTable()
+        {
+            campIdCampIdEntityTable.Clear();
+            foreach (var mine in campIdEntityTable)
+            {
+                foreach (var other in campIdEntityTable)
+                {
+                    if (!AttackHelper.CheckIsEnemyCamp(mine.Key, other.Key)) continue;
+                    campIdCampIdEntityTable.Add(mine.Key, other.Key, other.Value);
+                }
+            }
         }
 
         public bool CanUseSkill(string pCDName, Entity targetEntity)
@@ -145,11 +156,12 @@ namespace TaoTie
             {
                 avatarInputController = null;
             }
+            RebuildEnemyTable();
         }
 
         public Unit GetUnit(long id)
         {
-            if (id == localAvatar.Id)
+            if (id == localAvatar?.Id)
             {
                 return localAvatar;
             }

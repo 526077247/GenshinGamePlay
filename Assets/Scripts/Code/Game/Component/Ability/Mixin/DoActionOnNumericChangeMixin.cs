@@ -74,6 +74,9 @@ namespace TaoTie
                 case NumericTriggerMode.AnyChange:
                     trigger = true;
                     break;
+                case NumericTriggerMode.Decrease:
+                    trigger = newValue < oldValue;
+                    break;
                 default:
                     trigger = false;
                     break;

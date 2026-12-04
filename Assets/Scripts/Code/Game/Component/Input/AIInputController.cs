@@ -19,8 +19,11 @@ namespace TaoTie
 
         public void Init()
         {
-            canMove = fsm.DefaultFsm.CurrentState.CanMove;
-            canTurn = fsm.DefaultFsm.CurrentState.CanTurn;
+            // 无 FSM 实体（如只挂 AIComponent 用于进入 AIManager 阵营表、不跑决策的静态目标）也要能初始化：
+            // 没有默认状态时保持默认可移动/转向。
+            var currentState = fsm?.DefaultFsm?.CurrentState;
+            canMove = currentState == null || currentState.CanMove;
+            canTurn = currentState == null || currentState.CanTurn;
             Messager.Instance.AddListener<bool>(Id, MessageId.SetCanMove, SetCanMove);
             Messager.Instance.AddListener<bool>(Id, MessageId.SetCanTurn, SetCanTurn);
         }

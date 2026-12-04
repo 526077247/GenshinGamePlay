@@ -48,6 +48,9 @@ namespace TaoTie
     /// 「当前值满足条件」和「越过条件」是两件事：破韧要的是后者（从有韧到没韧的那一下），
     /// 若只看当前值，任何一次把值写成 0 的操作都会误触发，而一次扣穿到负数又会漏触发。
     ///
+    /// <see cref="Decrease"/> 与前三者不同：它不比较固定阈值，只看 OldReal→NewReal 是否下降，
+    /// 用于「任意一次掉血/掉蓝都要打断」这类没有固定门槛的机制。
+    ///
     /// 注意 <see cref="FallingEdge"/> 必须是 0：protobuf 只按 default(T) 判断"要不要写"，
     /// 若它拿 1 且带初始化器，配置成 <see cref="Level"/>(0) 时会被当成默认值省略，
     /// 读回来又变回 1，等于配了不生效。
@@ -62,5 +65,7 @@ namespace TaoTie
         RisingEdge = 2,
         [LabelText("任意变化")]
         AnyChange = 3,
+        [LabelText("任意下降(忽略比较值)")]
+        Decrease = 4,
     }
 }

@@ -31,7 +31,7 @@ namespace TaoTie
         [ProtoMember(20)][LabelText("是否可以穿墙")][Tooltip("false 时移动会被墙体扫掠阻挡")]
         public bool CanPassWall;
         [ProtoMember(21)][LabelText("墙体碰撞层")][Tooltip("CanPassWall 为 false 时，墙体扫掠使用的碰撞层")]
-        public LayerMask WallLayer = LayerMask.GetMask("Default", "HitScene");
+        public LayerMask WallLayer;
         [ProtoMember(22)][LabelText("地面检测碰撞层")][Tooltip("着地检测使用的碰撞层，自身碰撞体自动忽略")]
         public LayerMask GroundMask = LayerMask.GetMask("Default", "HitScene", "Water", "Entity");
     }
