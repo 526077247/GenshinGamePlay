@@ -1,4 +1,4 @@
-#if MINIGAME_SUBPLATFORM_DOUYIN
+#if UNITY_WEBGL && MINIGAME_SUBPLATFORM_DOUYIN
 using UnityEngine;
 using UnityEngine.Networking;
 using YooAsset;

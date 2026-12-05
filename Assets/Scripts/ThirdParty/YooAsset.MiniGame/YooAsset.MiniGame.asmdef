@@ -4,9 +4,13 @@
     "references": [
         "YooAsset",
         "GUID:bb21d6197862c4c3e863390dec9859a7",
-        "GUID:5efd170ecd8084500bed5692932fe14e"
+        "GUID:5efd170ecd8084500bed5692932fe14e",
+        "GUID:48a12689df9ae154c9ab22f146ad1585"
     ],
-    "includePlatforms": [],
+    "includePlatforms": [
+        "WebGL",
+        "Editor"
+    ],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
     "overrideReferences": false,

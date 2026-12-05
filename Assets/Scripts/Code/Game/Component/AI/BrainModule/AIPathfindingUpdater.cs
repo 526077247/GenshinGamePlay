@@ -37,7 +37,7 @@ namespace TaoTie
                     var pc = this.knowledge.Entity.GetComponent<PathfindingComponent>();
                     if (pc != null)
                     {
-                        if (pc.Name != this.knowledge.PathFindingKnowledge.NavMeshAgentName)
+                        if (pc.NavMeshName != this.knowledge.PathFindingKnowledge.NavMeshAgentName)
                         {
                             this.knowledge.Entity.RemoveComponent(pc);
                             pc = null;

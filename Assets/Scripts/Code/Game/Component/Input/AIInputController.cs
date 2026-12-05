@@ -20,7 +20,7 @@ namespace TaoTie
         public void Init()
         {
             // 无 FSM 实体（如只挂 AIComponent 用于进入 AIManager 阵营表、不跑决策的静态目标）也要能初始化：
-            // 没有默认状态时保持默认可移动/转向。
+            // 没有默认状态时保持默认可移动/转向；这类实体的 AIComponent.Enabled=false，TryMove 不会被调用。
             var currentState = fsm?.DefaultFsm?.CurrentState;
             canMove = currentState == null || currentState.CanMove;
             canTurn = currentState == null || currentState.CanTurn;
@@ -43,8 +43,8 @@ namespace TaoTie
         {
             if (!CanMoveNow())
             {
-                fsm.SetData(FSMConst.MotionFlag, 0);
-                fsm.SetData(FSMConst.MotionDirection, 0);
+                fsm?.SetData(FSMConst.MotionFlag, 0);
+                fsm?.SetData(FSMConst.MotionDirection, 0);
                 return;
             }
             if (!canTurn)
@@ -57,13 +57,13 @@ namespace TaoTie
             }
             if (direction == Vector3.zero)
             {
-                fsm.SetData(FSMConst.MotionFlag, 0);
-                fsm.SetData(FSMConst.MotionDirection, 0);
+                fsm?.SetData(FSMConst.MotionFlag, 0);
+                fsm?.SetData(FSMConst.MotionDirection, 0);
             }
             else
             {
-                fsm.SetData(FSMConst.MotionFlag, (int)mFlag);
-                fsm.SetData(FSMConst.MotionDirection, (int)mDirection);
+                fsm?.SetData(FSMConst.MotionFlag, (int)mFlag);
+                fsm?.SetData(FSMConst.MotionDirection, (int)mDirection);
             }
 
             if (moveComponent?.CharacterInput != null)
@@ -75,7 +75,9 @@ namespace TaoTie
                     moveComponent.CharacterInput.Direction = Vector3.zero;
                 moveComponent.CharacterInput.FaceDirection = direction.normalized;
                 //因为是动画驱动移动，所以这里速度指的是速度比例
-                moveComponent.CharacterInput.SpeedScale = numericComponent.GetAsFloat(NumericType.Speed);
+                moveComponent.CharacterInput.SpeedScale = numericComponent != null
+                    ? numericComponent.GetAsFloat(NumericType.Speed)
+                    : 1f;
             }
         }
         

@@ -8,25 +8,25 @@ namespace TaoTie
     /// </summary>
     public class PathfindingComponent: Component, IComponent<string>
     {
-        public string Name;
+        public string NavMeshName;
         
         #region IComponent
 
         public void Init(string name)
         {
-            this.Name = name;
+            this.NavMeshName = name;
         }
 
         public void Destroy()
         {
-            this.Name = null;
+            this.NavMeshName = null;
         }
 
         #endregion
         
         public async ETTask<bool> Find(Vector3 start, Vector3 target, List<Vector3> result, ETCancellationToken token = null)
         {
-            return await NavmeshSystem.Instance.Find(Name, start, target, result, token);
+            return await NavmeshSystem.Instance.Find(NavMeshName, start, target, result, token);
         }
     }
 }

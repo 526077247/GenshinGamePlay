@@ -234,13 +234,19 @@ namespace TaoTie
                             $"{WeChatWASM.WX.env.USER_DATA_PATH}/__GAME_FILE_CACHE", remoteService);
                     webRemoteFileSystemParams.AddParameter(EFileSystemParameter.AssetBundleDecryptor, new WebDecryption());
                     initParameters.WebNetworkFileSystemParameters = webRemoteFileSystemParams;
+#elif MINIGAME_SUBPLATFORM_KUAISHOU
+                    // 快手小游戏：走 KSAssetBundle 平台策略，单 FS 全 CDN。
+                    var webRemoteFileSystemParams =
+                        KuaiShouFileSystemCreater.CreateFileSystemParameters(remoteService);
+                    webRemoteFileSystemParams.AddParameter(EFileSystemParameter.AssetBundleDecryptor, new WebDecryption());
+                    initParameters.WebNetworkFileSystemParameters = webRemoteFileSystemParams;
 #else
                     var webRemoteFileSystemParams =
                         FileSystemParameters.CreateDefaultWebNetworkFileSystemParameters(remoteService);
                     webRemoteFileSystemParams.AddParameter(EFileSystemParameter.AssetBundleDecryptor, new WebDecryption());
                     initParameters.WebNetworkFileSystemParameters = webRemoteFileSystemParams;
 
-#if !MINIGAME_SUBPLATFORM_WEIXIN && !MINIGAME_SUBPLATFORM_KUAISHOU && !MINIGAME_SUBPLATFORM_MINIHOST
+#if !MINIGAME_SUBPLATFORM_MINIHOST
                     var webServerFileSystemParams =
                         FileSystemParameters.CreateDefaultWebServerFileSystemParameters();
                     webServerFileSystemParams.AddParameter(EFileSystemParameter.AssetBundleDecryptor, new WebDecryption());
