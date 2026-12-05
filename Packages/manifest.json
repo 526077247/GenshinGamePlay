@@ -2,7 +2,7 @@
   "dependencies": {
     "com.taotie.inspector": "https://github.com/526077247/TaoTieInspector.git",
     "com.taotie.render-pipelines": "https://github.com/526077247/TaoTieRP.git",
-    "com.tuyoogame.yooasset": "https://github.com/tuyoogame/YooAsset.git",
+    "com.tuyoogame.yooasset": "https://github.com/tuyoogame/YooAsset.git?path=/Assets/YooAsset",
     "com.unity.ai.navigation": "1.1.5",
     "com.unity.collections": "1.3.1",
     "com.unity.feature.development": "1.0.1",

@@ -19,7 +19,7 @@
       "hash": "7f1dd0d14b373fce1f550184952c1f59e3392453"
     },
     "com.tuyoogame.yooasset": {
-      "version": "https://github.com/tuyoogame/YooAsset.git",
+      "version": "https://github.com/tuyoogame/YooAsset.git?path=/Assets/YooAsset",
       "depth": 0,
       "source": "git",
       "dependencies": {
