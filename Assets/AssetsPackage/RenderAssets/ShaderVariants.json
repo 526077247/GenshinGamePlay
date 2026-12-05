@@ -1,7 +1,29 @@
 {
-    "ShaderTotalCount": 13,
-    "VariantTotalCount": 13,
+    "ShaderTotalCount": 19,
+    "VariantTotalCount": 20,
     "ShaderVariantInfos": [
+        {
+            "AssetPath": "Assets/AssetsPackage/Shaders/Billboard/ProgressBar.shader",
+            "ShaderName": "Billboard/ProgressBar",
+            "ShaderVariantCount": 1,
+            "ShaderVariantElements": [
+                {
+                    "PassType": 0,
+                    "Keywords": []
+                }
+            ]
+        },
+        {
+            "AssetPath": "Assets/AssetsPackage/Shaders/Skybox/SkyboxBlender.shader",
+            "ShaderName": "Skybox/SkyboxBlender",
+            "ShaderVariantCount": 1,
+            "ShaderVariantElements": [
+                {
+                    "PassType": 0,
+                    "Keywords": []
+                }
+            ]
+        },
         {
             "AssetPath": "Assets/AssetsPackage/Shaders/UI/UIGray.shader",
             "ShaderName": "UI/UIGray",
@@ -9,9 +31,7 @@
             "ShaderVariantElements": [
                 {
                     "PassType": 0,
-                    "Keywords": [
-                        ""
-                    ]
+                    "Keywords": []
                 }
             ]
         },
@@ -22,22 +42,44 @@
             "ShaderVariantElements": [
                 {
                     "PassType": 0,
-                    "Keywords": [
-                        ""
-                    ]
+                    "Keywords": []
                 }
             ]
         },
         {
-            "AssetPath": "Packages/com.taotie.render-pipelines/Shaders/PostFXStack.shader",
-            "ShaderName": "Hidden/TaoTie RP/Post FX Stack",
+            "AssetPath": "Packages/com.taotie.render-pipelines/Shaders/CameraRenderer.shader",
+            "ShaderName": "Hidden/TaoTie RP/Camera Renderer",
             "ShaderVariantCount": 1,
             "ShaderVariantElements": [
                 {
                     "PassType": 0,
-                    "Keywords": [
-                        ""
-                    ]
+                    "Keywords": []
+                }
+            ]
+        },
+        {
+            "AssetPath": "Packages/com.taotie.render-pipelines/Shaders/DeferredLighting.shader",
+            "ShaderName": "Hidden/TaoTie RP/Deferred Lighting",
+            "ShaderVariantCount": 1,
+            "ShaderVariantElements": [
+                {
+                    "PassType": 0,
+                    "Keywords": []
+                }
+            ]
+        },
+        {
+            "AssetPath": "Packages/com.taotie.render-pipelines/Shaders/Lit.shader",
+            "ShaderName": "TaoTie RP/Lit",
+            "ShaderVariantCount": 2,
+            "ShaderVariantElements": [
+                {
+                    "PassType": 13,
+                    "Keywords": []
+                },
+                {
+                    "PassType": 8,
+                    "Keywords": []
                 }
             ]
         },
@@ -48,9 +90,7 @@
             "ShaderVariantElements": [
                 {
                     "PassType": 0,
-                    "Keywords": [
-                        ""
-                    ]
+                    "Keywords": []
                 }
             ]
         },
@@ -61,9 +101,7 @@
             "ShaderVariantElements": [
                 {
                     "PassType": 0,
-                    "Keywords": [
-                        ""
-                    ]
+                    "Keywords": []
                 }
             ]
         },
@@ -74,9 +112,7 @@
             "ShaderVariantElements": [
                 {
                     "PassType": 0,
-                    "Keywords": [
-                        ""
-                    ]
+                    "Keywords": []
                 }
             ]
         },
@@ -87,9 +123,7 @@
             "ShaderVariantElements": [
                 {
                     "PassType": 0,
-                    "Keywords": [
-                        ""
-                    ]
+                    "Keywords": []
                 }
             ]
         },
@@ -100,9 +134,7 @@
             "ShaderVariantElements": [
                 {
                     "PassType": 0,
-                    "Keywords": [
-                        ""
-                    ]
+                    "Keywords": []
                 }
             ]
         },
@@ -113,9 +145,7 @@
             "ShaderVariantElements": [
                 {
                     "PassType": 0,
-                    "Keywords": [
-                        ""
-                    ]
+                    "Keywords": []
                 }
             ]
         },
@@ -126,9 +156,7 @@
             "ShaderVariantElements": [
                 {
                     "PassType": 0,
-                    "Keywords": [
-                        ""
-                    ]
+                    "Keywords": []
                 }
             ]
         },
@@ -139,9 +167,7 @@
             "ShaderVariantElements": [
                 {
                     "PassType": 0,
-                    "Keywords": [
-                        ""
-                    ]
+                    "Keywords": []
                 }
             ]
         },
@@ -152,9 +178,29 @@
             "ShaderVariantElements": [
                 {
                     "PassType": 0,
-                    "Keywords": [
-                        ""
-                    ]
+                    "Keywords": []
+                }
+            ]
+        },
+        {
+            "AssetPath": "Resources/unity_builtin_extra",
+            "ShaderName": "Legacy Shaders/Particles/Additive",
+            "ShaderVariantCount": 1,
+            "ShaderVariantElements": [
+                {
+                    "PassType": 0,
+                    "Keywords": []
+                }
+            ]
+        },
+        {
+            "AssetPath": "Resources/unity_builtin_extra",
+            "ShaderName": "Legacy Shaders/Particles/Additive (Soft)",
+            "ShaderVariantCount": 1,
+            "ShaderVariantElements": [
+                {
+                    "PassType": 0,
+                    "Keywords": []
                 }
             ]
         },

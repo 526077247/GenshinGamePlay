@@ -12,9 +12,9 @@ namespace YooAsset
     /// 例如："Assets/UIPanel/Shop/View/main.prefab" --> "assets_uipanel_shop.bundle"
     /// </summary>
     [DisplayName("资源包名: 收集器下顶级文件夹路径")]
-    public class PackSceneTopDirectory : IPackRule
+    public class PackSceneTopDirectory : IBundlePackRule
     {
-        PackRuleResult IPackRule.GetPackRuleResult(PackRuleData data)
+        BundlePackRuleResult IBundlePackRule.GetPackRuleResult(BundlePackRuleData data)
         {
             string assetPath = data.AssetPath.Replace(data.CollectPath, string.Empty);
             assetPath = assetPath.TrimStart('/');
@@ -24,14 +24,12 @@ namespace YooAsset
                 if (Path.HasExtension(splits[0]))
                     throw new Exception($"Not found root directory : {assetPath}");
                 string bundleName = $"{data.CollectPath}/{splits[0]}/Scene";
-                PackRuleResult result = new PackRuleResult(bundleName, DefaultPackRule.AssetBundleFileExtension);
-                return result;
+                return new BundlePackRuleResult(bundleName, DefaultBundlePackRule.AssetBundleFileExtension);
             }
             else
             {
                 throw new Exception($"Not found root directory : {assetPath}");
             }
         }
-        
     }
 }

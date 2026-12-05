@@ -7,20 +7,17 @@ namespace TaoTie
     /// <summary>
     /// 文件流加密方式
     /// </summary>
-    public class FileStreamEncryption : IEncryptionServices
+    public class FileStreamEncryption : IBundleEncryptor
     {
-        public EncryptResult Encrypt(EncryptFileInfo fileInfo)
+        public BundleEncryptResult Encrypt(BundleEncryptArgs args)
         {
-            var fileData = File.ReadAllBytes(fileInfo.FileLoadPath);
+            var fileData = File.ReadAllBytes(args.FilePath);
             for (int i = 0; i < fileData.Length; i++)
             {
                 fileData[i] ^= Define.KEY;
             }
 
-            EncryptResult result = new EncryptResult();
-            result.Encrypted = true;
-            result.EncryptedData = fileData;
-            return result;
+            return new BundleEncryptResult(true, fileData);
         }
     }
 }

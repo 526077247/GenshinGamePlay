@@ -21,4 +21,17 @@
     <assembly fullname="Unity.TextMeshPro">
         <type fullname="TMPro.TextMeshProUGUI" preserve="all" />
     </assembly>
+    <assembly fullname="YooAsset">
+        <type fullname="YooAsset.BuiltinFileSystem" preserve="all" />
+        <type fullname="YooAsset.SandboxFileSystem" preserve="all" />
+        <type fullname="YooAsset.WebServerFileSystem" preserve="all" />
+        <type fullname="YooAsset.WebNetworkFileSystem" preserve="all" />
+        <type fullname="YooAsset.EditorFileSystem" preserve="all" />
+        <!-- PackageManager 反射读取诊断数据，需保留以下 internal 类型及成员 -->
+        <type fullname="YooAsset.ResourcePackage" preserve="all" />
+        <type fullname="YooAsset.DiagnosticPackageData" preserve="all" />
+        <type fullname="YooAsset.DiagnosticBundleInfo" preserve="all" />
+        <type fullname="YooAsset.DiagnosticProviderInfo" preserve="all" />
+        <type fullname="YooAsset.DiagnosticOperationInfo" preserve="all" />
+    </assembly>
 </linker>

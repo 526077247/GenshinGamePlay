@@ -230,7 +230,7 @@ namespace TaoTie
             if (preloadScene != null && path == preloadScene.GetAssetInfo().Address)
             {
                 preloadScene.Completed += (op) => { res.SetResult(op); };
-                preloadScene.UnSuspend();
+                preloadScene.AllowSceneActivation();
                 return res;
             }
 
@@ -253,7 +253,7 @@ namespace TaoTie
         }
         
         /// <summary>
-        /// 预加载资源
+        /// 预加载场景。不能取消，只能等场景加载完成
         /// </summary>
         /// <param name="path"></param>
         /// <param name="isAdditive"></param>
@@ -271,7 +271,7 @@ namespace TaoTie
             {
                 if (preloadScene.GetAssetInfo().Address == path) return preloadScene;
                 Log.Error("already preload scene:  " + preloadScene.GetAssetInfo().Address);
-                preloadScene.UnSuspend();
+                preloadScene.AllowSceneActivation();
             }
 
             if (package == null)
@@ -294,7 +294,7 @@ namespace TaoTie
                 }
                 else
                 {
-                    op.UnloadAsync();
+                    op.UnloadSceneAsync();
                 }
             };
             preloadScene = handle;
@@ -417,6 +417,7 @@ namespace TaoTie
         {
             ShaderVariantCollection svc = 
                 await LoadAsync<ShaderVariantCollection>("RenderAssets/ShaderVariants.shadervariants");
+            if (svc == null) return;
             svc.WarmUp();
             ReleaseAsset(svc);
             //等1帧，释放后立即切场景，可能导致部分机型crash

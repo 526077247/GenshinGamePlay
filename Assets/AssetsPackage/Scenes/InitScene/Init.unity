@@ -360,7 +360,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   CodeMode: 2
-  PlayMode: 0
+  PlayMode: 1
 --- !u!4 &575235020
 Transform:
   m_ObjectHideFlags: 0

@@ -22,7 +22,7 @@ namespace TaoTie
 				File.Delete(saveFilePath);
 
 			string folderPath =
-				$"{Application.streamingAssetsPath}/{YooAssetSettingsData.Setting.DefaultYooFolderName}";
+				$"{Application.streamingAssetsPath}/{YooAssetConfiguration.GetYooFolderName()}";
 			DirectoryInfo root = new DirectoryInfo(folderPath);
 			if (root.Exists == false)
 			{
@@ -36,13 +36,24 @@ namespace TaoTie
 			FileInfo[] files = root.GetFiles("*", SearchOption.AllDirectories);
 			foreach (var fileInfo in files)
 			{
-				if (fileInfo.Name.StartsWith(YooAssetSettingsData.Setting.PackageManifestPrefix) && fileInfo.Name.EndsWith(".bytes"))
-				{
-					var temp = fileInfo.Name.Replace(".bytes", "");
-					var vs = temp.Split("_");
-					data.PackageName.Add(vs[1]);
-					data.PackageVer.Add(int.Parse(vs[2]));
-				}
+				if (fileInfo.Name.EndsWith(".bytes") == false)
+					continue;
+
+				var temp = fileInfo.Name.Substring(0, fileInfo.Name.Length - ".bytes".Length);
+				var vs = temp.Split('_');
+				if (vs.Length < 3)
+					continue;
+
+				string packageName = vs[vs.Length - 2];
+				if (int.TryParse(vs[vs.Length - 1], out int packageVersion) == false)
+					continue;
+
+				// 用 v3 公共配置API反查文件名，避免硬编码清单前缀。
+				if (fileInfo.Name != YooAssetConfiguration.GetManifestBinaryFileName(packageName, packageVersion.ToString()))
+					continue;
+
+				data.PackageName.Add(packageName);
+				data.PackageVer.Add(packageVersion);
 			}
 
 			if (Directory.Exists("Assets/Resources") == false)

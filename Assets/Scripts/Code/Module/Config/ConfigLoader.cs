@@ -23,7 +23,7 @@ namespace TaoTie
         private async ETTask LoadConfigBytes(AssetInfo asset,Dictionary<string, byte[]> output)
         {
             var op = PackageManager.Instance.LoadAssetAsync(asset,Define.DefaultName);
-            await op.Task;
+            await op;
             TextAsset v = op.AssetObject as TextAsset;
             string key = asset.Address;
             output[key] = v.bytes;
@@ -32,8 +32,8 @@ namespace TaoTie
         
         public async ETTask<byte[]> GetOneConfigBytes(string configName)
         {
-            var op = YooAssets.LoadAssetAsync(configName, TypeInfo<TextAsset>.Type);
-            await op.Task;
+            var op = PackageManager.Instance.LoadAssetAsync<TextAsset>(configName, Define.DefaultName);
+            await op;
             TextAsset v = op.AssetObject as TextAsset;
             var bytes = v.bytes;
             op.Release();

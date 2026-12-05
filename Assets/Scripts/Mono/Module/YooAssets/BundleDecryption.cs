@@ -20,7 +20,7 @@ namespace TaoTie
         public override int Read(byte[] array, int offset, int count)
         {
             var index = base.Read(array, offset, count);
-            for (int i = 0; i < array.Length; i++)
+            for (int i = offset; i < offset + index; i++)
             {
                 array[i] ^= Define.KEY;
             }
@@ -28,74 +28,36 @@ namespace TaoTie
         }
     }
     /// <summary>
-    /// 资源文件流加载解密类
+    /// 资源文件流加载解密类（YooAsset v3：IBundleStreamDecryptor）
     /// </summary>
-    public class FileStreamDecryption : IDecryptionServices
+    public class FileStreamDecryption : IBundleStreamDecryptor
     {
-        /// <summary>
-        /// 同步方式获取解密的资源包对象
-        /// 注意：加载流对象在资源包对象释放的时候会自动释放
-        /// </summary>
-        DecryptResult IDecryptionServices.LoadAssetBundle(DecryptFileInfo fileInfo)
-        {
-            BundleStream bundleStream = new BundleStream(fileInfo.FileLoadPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            DecryptResult decryptResult = new DecryptResult();
-            decryptResult.ManagedStream = bundleStream;
-            decryptResult.Result = AssetBundle.LoadFromStream(bundleStream, fileInfo.FileLoadCRC, GetManagedReadBufferSize());
-            return decryptResult;
-        }
-
-        /// <summary>
-        /// 异步方式获取解密的资源包对象
-        /// 注意：加载流对象在资源包对象释放的时候会自动释放
-        /// </summary>
-        DecryptResult IDecryptionServices.LoadAssetBundleAsync(DecryptFileInfo fileInfo)
-        {
-            BundleStream bundleStream = new BundleStream(fileInfo.FileLoadPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            DecryptResult decryptResult = new DecryptResult();
-            decryptResult.ManagedStream = bundleStream;
-            decryptResult.CreateRequest = AssetBundle.LoadFromStreamAsync(bundleStream, fileInfo.FileLoadCRC, GetManagedReadBufferSize());
-            return decryptResult;
-        }
-
-        /// <summary>
-        /// 获取解密的字节数据
-        /// </summary>
-        byte[] IDecryptionServices.ReadFileData(DecryptFileInfo fileInfo)
-        {
-            throw new System.NotImplementedException();
-        }
-
-        /// <summary>
-        /// 获取解密的文本数据
-        /// </summary>
-        string IDecryptionServices.ReadFileText(DecryptFileInfo fileInfo)
-        {
-            throw new System.NotImplementedException();
-        }
-
-        private static uint GetManagedReadBufferSize()
+        public int GetBufferSize(BundleDecryptArgs args)
         {
             return 1024;
         }
+
+        public Stream CreateDecryptionStream(BundleDecryptArgs args)
+        {
+            return new BundleStream(args.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
     }
 
-    public class WebDecryption : IWebDecryptionServices
+    /// <summary>
+    /// Web 平台内存解密类（YooAsset v3：IBundleMemoryDecryptor）
+    /// </summary>
+    public class WebDecryption : IBundleMemoryDecryptor
     {
-
-        public WebDecryptResult LoadAssetBundle(WebDecryptFileInfo fileInfo)
+        public byte[] GetDecryptedData(BundleDecryptArgs args)
         {
-            byte[] copyData = new byte[fileInfo.FileData.Length];
-            Buffer.BlockCopy(fileInfo.FileData, 0, copyData, 0, fileInfo.FileData.Length);
-
+            var source = args.FileData;
+            var copyData = new byte[source.Length];
+            Buffer.BlockCopy(source, 0, copyData, 0, source.Length);
             for (int i = 0; i < copyData.Length; i++)
             {
                 copyData[i] ^= Define.KEY;
             }
-
-            WebDecryptResult decryptResult = new WebDecryptResult();
-            decryptResult.Result = AssetBundle.LoadFromMemory(copyData);
-            return decryptResult;
+            return copyData;
         }
     }
 }

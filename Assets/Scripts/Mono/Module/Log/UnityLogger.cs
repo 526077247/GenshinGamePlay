@@ -4,13 +4,13 @@ namespace TaoTie
 {
     public class UnityLogger: ILog
     {
+        void YooAsset.ILogger.LogWarning(string message) => Warning(message);
+        void YooAsset.ILogger.LogError(string message) => Error(message);
+        void YooAsset.ILogger.LogException(Exception exception) => Error(exception);
+
         public void Log(string msg)
         {
             Info(msg);
-        }
-        public void Exception(Exception ex)
-        {
-            Error(ex);
         }
         public void Trace(string msg)
         {

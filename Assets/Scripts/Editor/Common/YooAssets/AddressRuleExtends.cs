@@ -8,7 +8,7 @@ namespace YooAsset
         static string addressablePath = "Assets/AssetsPackage/";
         public string GetAssetAddress(AddressRuleData data)
         {
-            return EditorTools.GetRegularPath(data.AssetPath).Replace(addressablePath,"");
+            return EditorPathUtility.GetRegularPath(data.AssetPath).Replace(addressablePath,"");
         }
     }
 }

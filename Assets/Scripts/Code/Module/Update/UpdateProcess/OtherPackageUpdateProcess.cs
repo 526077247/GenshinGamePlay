@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using YooAsset;
 
@@ -45,8 +46,8 @@ namespace TaoTie
                 if (version != maxVer)
                 {
                     var op = PackageManager.Instance.UpdatePackageManifestAsync(maxVer.ToString(), task.TimeOut, null);
-                    await op.Task;
-                    if(op.Status!= EOperationStatus.Succeed)
+                    await op;
+                    if(op.Status!= EOperationStatus.Succeeded)
                     {
                         Log.Error(op.Error);
                         return await UpdateFail(task, maxVer != version);
@@ -106,21 +107,45 @@ namespace TaoTie
             task.SetDownloadSize(size,0);
 
             //更新资源
-            downloader.DownloadUpdateCallback = (a) =>
+            var downloadedBundleNames = new HashSet<string>();
+            downloader.DownloadFileStarted += (a) =>
             {
-                task.SetDownloadSize(a.TotalDownloadBytes,a.CurrentDownloadBytes);
+                downloadedBundleNames.Add(a.BundleName);
             };
-            downloader.BeginDownload();
+            downloader.DownloadProgressChanged += (a) =>
+            {
+                task.SetDownloadSize(a.TotalDownloadBytes, a.CurrentDownloadBytes);
+            };
+            downloader.StartDownload();
             Log.Info("CheckOtherPackageUpdate DownloadContent begin");
-            await downloader.Task;
+            await downloader;
 
-            if (downloader.Status != EOperationStatus.Succeed)
+            if (downloader.Status != EOperationStatus.Succeeded)
             {
                 Log.Error(downloader.Error);
                 return await UpdateFail(task, true);
             }
             
             Log.Info("CheckOtherPackageUpdate DownloadContent Success");
+
+            // 精确判断：本次更新的 bundle 中是否存在已加载（驻留内存）的 bundle。
+            // 分包下载器 Combine 后事件会逐条触发，诊断需覆盖所有参与更新的包裹。
+            var packageArray = new ResourcePackage[PackageNames.Length];
+            for (int i = 0; i < PackageNames.Length; i++)
+                packageArray[i] = PackageManager.Instance.GetPackageSync(PackageNames[i]);
+
+            var loadedBundleNames = PackageManager.GetLoadedBundleNames(packageArray);
+            bool needRestart = loadedBundleNames == null
+                ? downloader.TotalDownloadCount > 0
+                : loadedBundleNames.Overlaps(downloadedBundleNames);
+            Log.Info($"CheckOtherPackageUpdate loaded bundles={loadedBundleNames?.Count ?? -1}, updated bundles={downloadedBundleNames.Count}");
+
+            if (needRestart)
+            {
+                Log.Info("CheckOtherPackageUpdate Need Restart");
+                return UpdateRes.Restart;
+            }
+
             return UpdateRes.Over;
             
         }
@@ -170,10 +195,10 @@ namespace TaoTie
                 if (version < 0) continue;
                 var op = PackageManager.Instance
                     .UpdatePackageManifestAsync(version.ToString(), task.TimeOut, null);
-                await op.Task;
-                if (op.Status != EOperationStatus.Succeed)
+                await op;
+                if (op.Status != EOperationStatus.Succeeded)
                 {
-                    res &= op.Status == EOperationStatus.Succeed;
+                    res &= op.Status == EOperationStatus.Succeeded;
                 }
                 else
                 {

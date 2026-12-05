@@ -151,9 +151,12 @@ namespace TaoTie
 
         public static void Clear()
         {
-            foreach (var item in Instance.allManagers)
+            // 逆序销毁：后注册的上层 manager 先释放，避免依赖已销毁的底层 manager（如 UIManager 依赖 Messager）。
+            // 先拷贝快照，避免 Destroy 内部调用 RemoveManager 修改链表导致遍历失效。
+            var snapshot = new List<object>(Instance.allManagers);
+            for (int i = snapshot.Count - 1; i >= 0; i--)
             {
-                (item as IManagerDestroy)?.Destroy();
+                (snapshot[i] as IManagerDestroy)?.Destroy();
             }
             Instance.allManagers.Clear();
             Instance.managersDictionary.Clear();

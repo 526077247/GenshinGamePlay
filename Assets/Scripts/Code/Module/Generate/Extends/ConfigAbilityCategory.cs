@@ -25,7 +25,7 @@ namespace TaoTie
 
         public async ETTask LoadAsync()
         {
-            var sceneGroups = YooAssets.GetAssetInfos("ability");
+            var sceneGroups = PackageManager.Instance.GetAssetInfos("ability", null);
             for (int i = 0; i < sceneGroups.Length; i++)
             {
                 if (sceneGroups[i].AssetPath.EndsWith("json") && Define.ConfigType != 0)
@@ -36,8 +36,8 @@ namespace TaoTie
                 {
                     continue;
                 }
-                var op = YooAssets.LoadAssetAsync(sceneGroups[i]);
-                await op.Task;
+                var op = PackageManager.Instance.LoadAssetAsync(sceneGroups[i], null);
+                await op;
                 if (op.AssetObject is TextAsset textAsset)
                 {
                     if (Define.ConfigType == 0)

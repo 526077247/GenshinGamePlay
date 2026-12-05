@@ -36,13 +36,26 @@ namespace TaoTie
 
         public void Destroy()
         {
-            currentSceneOp?.UnloadAsync();
-            currentSceneOp = null;
+            UnloadCurrentSceneOp();
             waitFinishTask.Clear();
             Instance = null;
         }
 
         #endregion
+
+        /// <summary>
+        /// 卸载当前场景句柄。
+        /// v3 的 UnloadSceneAsync() 卸载成功后会自动释放句柄，重复卸载会触发
+        /// "Handle has already been released" 警告，故卸载前判有效性、卸载后置空。
+        /// </summary>
+        private void UnloadCurrentSceneOp()
+        {
+            if (currentSceneOp == null)
+                return;
+            if (currentSceneOp.IsValid)
+                currentSceneOp.UnloadSceneAsync();
+            currentSceneOp = null;
+        }
 
         async ETTask<IScene> GetScene<T>() where T : class, IScene
         {
@@ -118,7 +131,7 @@ namespace TaoTie
 
             var loadingScene = await GetScene<LoadingScene>();
             var loadingOp = await ResourcesManager.Instance.LoadSceneAsync(loadingScene.GetScenePath(), false);
-            currentSceneOp?.UnloadAsync();
+            UnloadCurrentSceneOp();
             currentSceneOp = loadingOp;
             
             Log.Info("LoadingScene Over");
@@ -140,7 +153,7 @@ namespace TaoTie
             Log.Info("异步加载目标场景");
             //异步加载目标场景
             var op = await ResourcesManager.Instance.LoadSceneAsync(scene.GetScenePath(), false);
-            currentSceneOp?.UnloadAsync();
+            UnloadCurrentSceneOp();
             currentSceneOp = op;
             CameraManager.Instance.SetCameraStackAtLoadingDone();
             await scene.OnComplete();

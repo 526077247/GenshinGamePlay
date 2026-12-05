@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using YooAsset;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -10,6 +12,110 @@ namespace TaoTie
     {
         public static PackageManager Instance { get; } = new PackageManager();
 
+        #region 资源包诊断（反射 YooAsset internal 接口，不修改包源码）
+
+        private static readonly MethodInfo GetDiagnosticDataMethod;
+        private static readonly FieldInfo BundleInfosField;
+        private static readonly FieldInfo BundleNameField;
+        private static readonly FieldInfo ReferenceCountField;
+        private static readonly bool DiagnosticAvailable;
+
+        static PackageManager()
+        {
+            try
+            {
+                GetDiagnosticDataMethod = typeof(ResourcePackage).GetMethod(
+                    "GetDiagnosticData", BindingFlags.Instance | BindingFlags.NonPublic);
+                if (GetDiagnosticDataMethod != null)
+                {
+                    var dataType = GetDiagnosticDataMethod.ReturnType;
+                    BundleInfosField = dataType.GetField("BundleInfos", BindingFlags.Instance | BindingFlags.Public);
+                    if (BundleInfosField != null && BundleInfosField.FieldType.IsGenericType)
+                    {
+                        var itemType = BundleInfosField.FieldType.GetGenericArguments()[0];
+                        BundleNameField = itemType.GetField("BundleName", BindingFlags.Instance | BindingFlags.Public);
+                        ReferenceCountField = itemType.GetField("ReferenceCount", BindingFlags.Instance | BindingFlags.Public);
+                    }
+                }
+
+                DiagnosticAvailable = GetDiagnosticDataMethod != null && BundleInfosField != null && BundleNameField != null;
+            }
+            catch (Exception e)
+            {
+                Log.Error("PackageManager diagnostic init fail: " + e.Message);
+                DiagnosticAvailable = false;
+            }
+        }
+
+        /// <summary>
+        /// 反射诊断接口是否可用
+        /// </summary>
+        public static bool IsDiagnosticAvailable => DiagnosticAvailable;
+
+        /// <summary>
+        /// 获取已加载的资源包名称（口径：只要加载器仍在字典中即算已加载，与老版本 GetLoadedBundleNames 一致）。
+        /// 返回 null 表示反射失败，由调用方降级为保守策略。
+        /// </summary>
+        public static HashSet<string> GetLoadedBundleNames(params ResourcePackage[] packages)
+        {
+            return CollectBundleNames(packages, false);
+        }
+
+        /// <summary>
+        /// 获取仍在使用的资源包名称（口径：仅 ReferenceCount > 0，可减少不必要的重启）。
+        /// 返回 null 表示反射失败。
+        /// </summary>
+        public static HashSet<string> GetInUseBundleNames(params ResourcePackage[] packages)
+        {
+            return CollectBundleNames(packages, true);
+        }
+
+        private static HashSet<string> CollectBundleNames(ResourcePackage[] packages, bool onlyInUse)
+        {
+            if (!DiagnosticAvailable || packages == null)
+                return null;
+
+            try
+            {
+                var result = new HashSet<string>();
+                foreach (var package in packages)
+                {
+                    if (package == null)
+                        continue;
+
+                    var data = GetDiagnosticDataMethod.Invoke(package, null);
+                    var list = BundleInfosField.GetValue(data) as IList;
+                    if (list == null)
+                        continue;
+
+                    foreach (var item in list)
+                    {
+                        if (item == null)
+                            continue;
+                        if (onlyInUse && ReferenceCountField != null)
+                        {
+                            var refCount = (int)ReferenceCountField.GetValue(item);
+                            if (refCount <= 0)
+                                continue;
+                        }
+
+                        var name = BundleNameField.GetValue(item) as string;
+                        if (!string.IsNullOrEmpty(name))
+                            result.Add(name);
+                    }
+                }
+
+                return result;
+            }
+            catch (Exception e)
+            {
+                Log.Error("PackageManager.GetLoadedBundleNames fail: " + e.Message);
+                return null;
+            }
+        }
+
+        #endregion
+
         public CDNConfig CdnConfig;
         public PackageConfig Config;
         public ResourcePackage DefaultPackage;
@@ -17,20 +123,15 @@ namespace TaoTie
         public EPlayMode PlayMode;
 
         private readonly Dictionary<string, ResourcePackage> packages = new Dictionary<string, ResourcePackage>();
-        private InitializeParameters initializeParameters;
+        private InitializePackageOptions initializeParameters;
 
         public async ETTask Init(EPlayMode mode)
         {
             InitBuildInPackageVersion();
             PlayMode = mode;
-            // 初始化资源系统
-            YooAssets.SetOperationSystemQuickStartMode(true);
             YooAssets.Initialize(Log.ILog);
-            // 创建默认的资源包
             var package = await GetPackageAsync(Define.DefaultName);
             DefaultPackage = package;
-            // 设置该资源包为默认的资源包，可以使用YooAssets相关加载接口加载该资源包内容。
-            YooAssets.SetDefaultPackage(package);
             await UpdateConfig();
         }
 
@@ -66,17 +167,16 @@ namespace TaoTie
                         CdnConfig = Resources.Load<CDNConfig>("CDNConfig");
                     }
 
-                    var buildResult = EditorSimulateModeHelper.SimulateBuild(packageName);
+                    var buildResult = EditorSimulateBuildInvoker.Build(packageName, (int)EBundleType.VirtualAssetBundle);
                     var packageRoot = buildResult.PackageRootDirectory;
-                    var editorFileSystemParams =
+                    var initParameters = new EditorSimulateModeOptions();
+                    initParameters.EditorFileSystemParameters =
                         FileSystemParameters.CreateDefaultEditorFileSystemParameters(packageRoot);
-                    var initParameters = new EditorSimulateModeParameters();
-                    initParameters.EditorFileSystemParameters = editorFileSystemParams;
                     initializeParameters = initParameters;
                 }
 
-                var op = package.InitializeAsync(initializeParameters);
-                await op.Task;
+                var op = package.InitializePackageAsync(initializeParameters);
+                await op;
                 if (op.Status == EOperationStatus.Failed)
                 {
                     Log.Error(op.Error);
@@ -93,43 +193,66 @@ namespace TaoTie
                         CdnConfig = Resources.Load<CDNConfig>("CDNConfig");
                     }
 
-                    IRemoteServices remoteServices = new RemoteServices(CdnConfig);
-                    var initParameters = new WebPlayModeParameters();
-                    
+                    // 初始完整包版本来自打包时写入的 BuildInPackageConfig（不是 PlayerPrefs 当前版本）。
+                    int buildInVer = BuildInPackageConfig != null
+                        ? BuildInPackageConfig.GetBuildInPackageVersion(packageName)
+                        : -1;
 #if MINIGAME_SUBPLATFORM_DOUYIN
+                    // 双 FS（!USE_CDN）：hash/bytes 按「请求版本 vs 初始包版本」决定包内/CDN；
+                    // 单 FS（USE_CDN）：不做判定，全部 CDN。
+                    IRemoteService remoteService = !Define.USE_CDN
+                        ? new RemoteServices(CdnConfig, packageName, buildInVer.ToString())
+                        : new RemoteServices(CdnConfig);
+#elif !MINIGAME_SUBPLATFORM_WEIXIN && !MINIGAME_SUBPLATFORM_KUAISHOU && !MINIGAME_SUBPLATFORM_MINIHOST
+                    // 普通 Web 双 FS：与抖音同规则。
+                    IRemoteService remoteService = new RemoteServices(CdnConfig, packageName, buildInVer.ToString());
+#else
+                    // 微信/快手/B站等单 FS 平台：不判断包内，全部走 CDN。
+                    IRemoteService remoteService = new RemoteServices(CdnConfig);
+#endif
+                    var initParameters = new WebPlayModeOptions();
+
+#if MINIGAME_SUBPLATFORM_DOUYIN
+                    // WebNetwork 始终配置：作为主 FS 处理版本/清单，并兜底 CDN bundle。
                     var webRemoteFileSystemParams =
                         TiktokFileSystemCreater.CreateFileSystemParameters(CdnConfig.GetChannel() + "_webgl",
-                            remoteServices, new WebDecryption());
-#elif MINIGAME_SUBPLATFORM_WEIXIN
-                    var webRemoteFileSystemParams =
-                        WechatFileSystemCreater.CreateFileSystemParameters(
-                            $"{WeChatWASM.WX.env.USER_DATA_PATH}/__GAME_FILE_CACHE", remoteServices,
-                            new WebDecryption());
-#else
-                    var webRemoteFileSystemParams =
-                        FileSystemParameters.CreateDefaultWebRemoteFileSystemParameters(remoteServices,
-                            new WebDecryption());
-#endif
-                    initParameters.WebRemoteFileSystemParameters = webRemoteFileSystemParams;
-                    
-#if MINIGAME_SUBPLATFORM_DOUYIN
+                            remoteService);
+                    webRemoteFileSystemParams.AddParameter(EFileSystemParameter.AssetBundleDecryptor, new WebDecryption());
+                    initParameters.WebNetworkFileSystemParameters = webRemoteFileSystemParams;
+
+                    // 非 CDN 模式再配 WebServer：catalog 命中的 bundle 从包内 streaming 加载。
                     if (!Define.USE_CDN)
                     {
                         var webServerFileSystemParams =
-                            TiktokFileSystemCreater.CreateFileSystemParameters(CdnConfig.GetChannel() + "_webgl", null,
-                                new WebDecryption());
+                            TiktokFileSystemCreater.CreateFileSystemParameters(CdnConfig.GetChannel() + "_webgl", null);
+                        webServerFileSystemParams.AddParameter(EFileSystemParameter.AssetBundleDecryptor, new WebDecryption());
                         initParameters.WebServerFileSystemParameters = webServerFileSystemParams;
                     }
-#elif !MINIGAME_SUBPLATFORM_WEIXIN && !MINIGAME_SUBPLATFORM_KUAISHOU && !MINIGAME_SUBPLATFORM_MINIHOST
+#elif MINIGAME_SUBPLATFORM_WEIXIN
+                    var webRemoteFileSystemParams =
+                        WechatFileSystemCreater.CreateFileSystemParameters(
+                            $"{WeChatWASM.WX.env.USER_DATA_PATH}/__GAME_FILE_CACHE", remoteService);
+                    webRemoteFileSystemParams.AddParameter(EFileSystemParameter.AssetBundleDecryptor, new WebDecryption());
+                    initParameters.WebNetworkFileSystemParameters = webRemoteFileSystemParams;
+#else
+                    var webRemoteFileSystemParams =
+                        FileSystemParameters.CreateDefaultWebNetworkFileSystemParameters(remoteService);
+                    webRemoteFileSystemParams.AddParameter(EFileSystemParameter.AssetBundleDecryptor, new WebDecryption());
+                    initParameters.WebNetworkFileSystemParameters = webRemoteFileSystemParams;
+
+#if !MINIGAME_SUBPLATFORM_WEIXIN && !MINIGAME_SUBPLATFORM_KUAISHOU && !MINIGAME_SUBPLATFORM_MINIHOST
                     var webServerFileSystemParams =
-                        FileSystemParameters.CreateDefaultWebServerFileSystemParameters(new WebDecryption());
+                        FileSystemParameters.CreateDefaultWebServerFileSystemParameters();
+                    webServerFileSystemParams.AddParameter(EFileSystemParameter.AssetBundleDecryptor, new WebDecryption());
                     initParameters.WebServerFileSystemParameters = webServerFileSystemParams;
 #endif
+#endif
                     initializeParameters = initParameters;
+
                 }
                 
-                var op = package.InitializeAsync(initializeParameters);
-                await op.Task;
+                var op = package.InitializePackageAsync(initializeParameters);
+                await op;
                 if (op.Status == EOperationStatus.Failed)
                 {
                     Log.Error(op.Error);
@@ -146,17 +269,18 @@ namespace TaoTie
                         CdnConfig = Resources.Load<CDNConfig>("CDNConfig");
                     }
                     var buildinFileSystemParams =
-                        FileSystemParameters.CreateDefaultBuildinFileSystemParameters(new FileStreamDecryption());
+                        FileSystemParameters.CreateDefaultBuiltinFileSystemParameters();
+                    buildinFileSystemParams.AddParameter(EFileSystemParameter.AssetBundleDecryptor, new FileStreamDecryption());
                     if (BuildInPackageConfig != null && BuildInPackageConfig.PackageName.Contains(packageName))
-                        buildinFileSystemParams.AddParameter(FileSystemParametersDefine.COPY_BUILDIN_PACKAGE_MANIFEST,
-                            true);
-                    var initParameters = new OfflinePlayModeParameters();
-                    initParameters.BuildinFileSystemParameters = buildinFileSystemParams;
+                        buildinFileSystemParams.AddParameter(EFileSystemParameter.CopyBuiltinPackageManifest, true);
+                    buildinFileSystemParams.AddParameter(EFileSystemParameter.InstallCleanupMode, EInstallCleanupMode.ClearAllManifestFiles);
+                    var initParameters = new OfflinePlayModeOptions();
+                    initParameters.BuiltinFileSystemParameters = buildinFileSystemParams;
                     initializeParameters = initParameters;
                 }
 
-                var op = package.InitializeAsync(initializeParameters);
-                await op.Task;
+                var op = package.InitializePackageAsync(initializeParameters);
+                await op;
                 if (op.Status == EOperationStatus.Failed)
                 {
                     Log.Error(op.Error);
@@ -172,23 +296,24 @@ namespace TaoTie
                         CdnConfig = Resources.Load<CDNConfig>("CDNConfig");
                     }
 
-                    IRemoteServices remoteServices = new RemoteServices(CdnConfig);
+                    IRemoteService remoteService = new RemoteServices(CdnConfig);
                     var cacheFileSystemParams =
-                        FileSystemParameters.CreateDefaultCacheFileSystemParameters(remoteServices,
-                            new FileStreamDecryption());
+                        FileSystemParameters.CreateDefaultSandboxFileSystemParameters(remoteService);
+                    cacheFileSystemParams.AddParameter(EFileSystemParameter.AssetBundleDecryptor, new FileStreamDecryption());
                     var buildinFileSystemParams =
-                        FileSystemParameters.CreateDefaultBuildinFileSystemParameters(new FileStreamDecryption());
+                        FileSystemParameters.CreateDefaultBuiltinFileSystemParameters();
+                    buildinFileSystemParams.AddParameter(EFileSystemParameter.AssetBundleDecryptor, new FileStreamDecryption());
                     if (BuildInPackageConfig != null && BuildInPackageConfig.PackageName.Contains(packageName))
-                        buildinFileSystemParams.AddParameter(FileSystemParametersDefine.COPY_BUILDIN_PACKAGE_MANIFEST,
-                            true);
-                    var initParameters = new HostPlayModeParameters();
-                    initParameters.BuildinFileSystemParameters = buildinFileSystemParams;
+                        buildinFileSystemParams.AddParameter(EFileSystemParameter.CopyBuiltinPackageManifest, true);
+                    buildinFileSystemParams.AddParameter(EFileSystemParameter.InstallCleanupMode, EInstallCleanupMode.ClearAllManifestFiles);
+                    var initParameters = new HostPlayModeOptions();
+                    initParameters.BuiltinFileSystemParameters = buildinFileSystemParams;
                     initParameters.CacheFileSystemParameters = cacheFileSystemParams;
                     initializeParameters = initParameters;
                 }
 
-                var op = package.InitializeAsync(initializeParameters);
-                await op.Task;
+                var op = package.InitializePackageAsync(initializeParameters);
+                await op;
                 if (op.Status == EOperationStatus.Failed)
                 {
                     Log.Error(op.Error);
@@ -200,34 +325,15 @@ namespace TaoTie
             {
                 version = "Simulate";
             }
-            else if (mode == EPlayMode.WebPlayMode && CodeLoader.Instance.CodeMode != CodeMode.BuildIn && Define.Networked)
-            {
-                var buildInVersion = GetPackageVersion(packageName);
-                //webgl直接用远端版本
-                var operation = package.RequestPackageVersionAsync();
-                await operation.Task;
-                if (operation.Status == EOperationStatus.Succeed 
-                    && int.TryParse(operation.PackageVersion,out var upstreamVer)
-                    && upstreamVer > buildInVersion)
-                {
-                    version = operation.PackageVersion;
-                    Log.Info("使用远端版本:"+version);
-                }
-                else
-                {
-                    version = buildInVersion.ToString();
-                    Log.Info("使用内置版本:"+version);
-                }
-            }
             else
             {
                 //先用内置版本，等进去后再热更
                 version = GetPackageVersion(packageName).ToString();
             }
             
-            var manifestOp = package.UpdatePackageManifestAsync(version);
-            await manifestOp.Task;
-            if (manifestOp.Status != EOperationStatus.Succeed)
+            var manifestOp = package.LoadPackageManifestAsync(new LoadPackageManifestOptions(version, 0));
+            await manifestOp;
+            if (manifestOp.Status != EOperationStatus.Succeeded)
             {
                 Log.Error("加载本地资源清单文件失败！\r\n" + manifestOp.Error);
             }
@@ -273,7 +379,7 @@ namespace TaoTie
         public async ETTask UpdateConfig()
         {
             var op = DefaultPackage.LoadAssetAsync("config.bytes");
-            await op.Task;
+            await op;
             var conf = op.GetAssetObject<TextAsset>().text;
             Config = JsonHelper.FromJson<PackageConfig>(conf);
             if (Config == null)
@@ -292,9 +398,9 @@ namespace TaoTie
                 return;
             }
 
-            var task = packageInfo.UnloadUnusedAssetsAsync();
-            await task.Task;
-            if (task.Status != EOperationStatus.Succeed)
+            var task = packageInfo.UnloadUnusedAssetsAsync(new UnloadUnusedAssetsOptions(10));
+            await task;
+            if (task.Status != EOperationStatus.Succeeded)
             {
                 Log.Error("UnloadUnusedAssets fail \r\n" + task.Error);
             }
@@ -308,9 +414,9 @@ namespace TaoTie
                 return;
             }
 
-            var task = packageInfo.UnloadAllAssetsAsync();
-            await task.Task;
-            if (task.Status != EOperationStatus.Succeed)
+            var task = packageInfo.UnloadAllAssetsAsync(new UnloadAllAssetsOptions(false, false));
+            await task;
+            if (task.Status != EOperationStatus.Succeeded)
             {
                 Log.Error("ForceUnloadAllAssets fail \r\n" + task.Error);
             }
@@ -348,7 +454,8 @@ namespace TaoTie
         {
             var packageInfo = GetPackageSync(package);
             if (packageInfo == null) return null;
-            return packageInfo.LoadSceneAsync(path, mode, suspendLoad:suspendLoad);
+            // v3：suspendLoad 语义反转为 allowSceneActivation
+            return packageInfo.LoadSceneAsync(path, mode, allowSceneActivation: !suspendLoad);
         }
 
         public ResourceDownloaderOperation CreateResourceDownloader(int downloadingMaxNumber, int failedTryAgain,
@@ -356,17 +463,18 @@ namespace TaoTie
         {
             var packageInfo = GetPackageSync(package);
             if (packageInfo == null) return null;
+            // v3：下载器改用 Options（timeout 由 EFileSystemParameter.DownloadWatchdogTimeout 配置）
             if (tags == null)
-                return packageInfo.CreateResourceDownloader(downloadingMaxNumber, failedTryAgain, timeout);
-            return packageInfo.CreateResourceDownloader(tags, downloadingMaxNumber, failedTryAgain, timeout);
+                return packageInfo.CreateResourceDownloader(new ResourceDownloaderOptions(downloadingMaxNumber, failedTryAgain));
+            return packageInfo.CreateResourceDownloader(new ResourceDownloaderOptions(tags, downloadingMaxNumber, failedTryAgain));
         }
 
-        public UpdatePackageManifestOperation UpdatePackageManifestAsync(string packageVersion, int timeout,
+        public LoadPackageManifestOperation UpdatePackageManifestAsync(string packageVersion, int timeout,
             string package)
         {
             var packageInfo = GetPackageSync(package);
             if (packageInfo == null) return null;
-            return packageInfo.UpdatePackageManifestAsync(packageVersion, timeout);
+            return packageInfo.LoadPackageManifestAsync(new LoadPackageManifestOptions(packageVersion, timeout));
         }
 
         public AssetInfo[] GetAssetInfos(string tag, string package)
@@ -376,26 +484,10 @@ namespace TaoTie
             return packageInfo.GetAssetInfos(tag);
         }
 
-        public bool IsNeedDownloadFromRemote(string path, string package)
-        {
-            var packageInfo = GetPackageSync(package);
-            if (packageInfo == null) return false;
-            return packageInfo.IsNeedDownloadFromRemote(path);
-        }
-
         public int GetPackageVersion(string package = Define.DefaultName)
         {
             return UnityEngine.PlayerPrefs.GetInt("PACKAGE_VERSION_" + package, -1);
         }
 
-        /// <summary>
-        /// 获取当前已加载的Bundle名称列表
-        /// </summary>
-        public List<string> GetLoadedBundleNames(string package = Define.DefaultName)
-        {
-            var packageInfo = GetPackageSync(package);
-            if (packageInfo == null) return new List<string>();
-            return packageInfo.GetLoadedBundleNames();
-        }
     }
 }

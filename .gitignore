@@ -18,7 +18,7 @@
 /*.csproj
 /*.sln
 /UserSettings
-/Release
+/Release*
 /Assets/HybridCLRBuildCache
 /Assembly-CSharp-Editor.csproj.user
 /Bundles

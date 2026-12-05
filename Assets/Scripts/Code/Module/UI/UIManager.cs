@@ -36,11 +36,7 @@ namespace TaoTie
 
         public void Init()
         {
-
-            var safeArea = Screen.safeArea;
-            WidthPadding = safeArea.x;
-
-            Instance = this;
+            ResetSafeArea();
             windows = new Dictionary<string, UIWindow>();
             windowStack = new Dictionary<UILayerNames, LinkedList<string>>();
             boxes = new Dictionary<UIBaseView, UIWindow>();
@@ -50,19 +46,31 @@ namespace TaoTie
 
         public void Destroy()
         {
-            Messager.Instance.RemoveListener<int, int>(0, MessageId.OnKeyInput, OnKeyInput);
+            // Messager 可能已被 Clear 先销毁（Instance = null），此处需判空避免 NRE 中断销毁流程。
+            Messager.Instance?.RemoveListener<int, int>(0, MessageId.OnKeyInput, OnKeyInput);
             Instance = null;
             OnDestroyAsync().Coroutine();
         }
 
         private async ETTask OnDestroyAsync()
         {
-            await DestroyAllWindow();
-            windows.Clear();
-            windows = null;
-            windowStack.Clear();
-            windowStack = null;
-            DestroyLayer();
+            // 更新重启等路径会先 DestroyAllWindow 再走 ManagerProvider.Clear，可能出现集合已被清空的情况，
+            // 这里统一判空，避免异步销毁阶段的二次访问抛 NRE。
+            if (windows != null)
+            {
+                await DestroyAllWindow();
+                windows.Clear();
+                windows = null;
+            }
+            if (windowStack != null)
+            {
+                windowStack.Clear();
+                windowStack = null;
+            }
+            if (layers != null)
+            {
+                DestroyLayer();
+            }
             Log.Info("UIManagerComponent Destroy");
         }
 
@@ -1471,6 +1479,7 @@ namespace TaoTie
         public void SetWidthPadding(float value)
         {
             WidthPadding = value;
+            if (windowStack == null) return;
             foreach (var layer in windowStack.Values)
             {
                 if (layer != null)

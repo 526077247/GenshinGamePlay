@@ -9,6 +9,10 @@ namespace TaoTie
 {
     public class InterceptorLogger : ILog
     {
+        void YooAsset.ILogger.LogWarning(string message) => Warning(message);
+        void YooAsset.ILogger.LogError(string message) => Error(message);
+        void YooAsset.ILogger.LogException(Exception exception) => Error(exception);
+
         private const int TraceLevel = 1;
         private const int DebugLevel = 2;
         private const int InfoLevel = 3;

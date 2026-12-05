@@ -216,14 +216,14 @@ namespace TaoTie
 			{
 				var op = PackageManager.Instance.LoadAssetAsync<TextAsset>(
 					$"{Define.HotfixLoadDir}Code{version}.dll.bytes", Define.DefaultName);
-				await op.Task;
+				await op;
 				assBytes = (op.AssetObject as TextAsset)?.bytes;
 				op.Release();
 				if (Define.Debug)
 				{
 					op = PackageManager.Instance.LoadAssetAsync<TextAsset>(
 						$"{Define.HotfixLoadDir}Code{version}.pdb.bytes", Define.DefaultName);
-					await op.Task;
+					await op;
 					pdbBytes = (op.AssetObject as TextAsset)?.bytes;
 					op.Release();
 				}

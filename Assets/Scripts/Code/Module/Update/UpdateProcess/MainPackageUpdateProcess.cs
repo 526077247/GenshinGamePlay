@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using YooAsset;
 
@@ -42,8 +43,8 @@ namespace TaoTie
             Log.Info("更新补丁清单 "+maxVer);
 
             var op = PackageManager.Instance.UpdatePackageManifestAsync(maxVer.ToString(), task.TimeOut, null);
-            await op.Task;
-            if(op.Status!= EOperationStatus.Succeed)
+            await op;
+            if(op.Status!= EOperationStatus.Succeeded)
             {
                 Log.Error(op.Error);
                 return await UpdateFail(task, maxVer != version);
@@ -91,15 +92,20 @@ namespace TaoTie
             task.SetDownloadSize(size,0);
 
             //更新资源
-            downloader.DownloadUpdateCallback = (a) =>
+            var downloadedBundleNames = new HashSet<string>();
+            downloader.DownloadFileStarted += (a) =>
             {
-                task.SetDownloadSize(a.TotalDownloadBytes,a.CurrentDownloadBytes);
+                downloadedBundleNames.Add(a.BundleName);
             };
-            downloader.BeginDownload();
+            downloader.DownloadProgressChanged += (a) =>
+            {
+                task.SetDownloadSize(a.TotalDownloadBytes, a.CurrentDownloadBytes);
+            };
+            downloader.StartDownload();
             Log.Info("CheckResUpdate DownloadContent begin");
-            await downloader.Task;
+            await downloader;
 
-            if (downloader.Status != EOperationStatus.Succeed)
+            if (downloader.Status != EOperationStatus.Succeeded)
             {
                 Log.Error(downloader.Error);
                 return await UpdateFail(task, maxVer != version);
@@ -107,21 +113,13 @@ namespace TaoTie
             
             Log.Info("CheckResUpdate DownloadContent Success");
 
-            // 判断本次下载的bundle是否包含当前已加载的bundle。
-            // 若包含，说明已加载的bundle内容已发生变化，必须重启游戏才能加载新内容；
-            // 若未包含，说明本次更新的bundle均尚未被加载，下载完成后可直接进入游戏。
-            var loadedBundles = PackageManager.Instance.GetLoadedBundleNames();
-            var downloadBundles = downloader.GetDownloadBundleNames();
-            bool needRestart = false;
-            foreach (var bundleName in downloadBundles)
-            {
-                if (loadedBundles.Contains(bundleName))
-                {
-                    needRestart = true;
-                    Log.Info("CheckResUpdate loaded bundle updated : " + bundleName);
-                    break;
-                }
-            }
+            // 精确判断：本次更新的 bundle 中是否存在已加载（驻留内存）的 bundle。
+            // 反射诊断失败时降级为保守策略：有下载即重启，避免继续使用旧资源。
+            var loadedBundleNames = PackageManager.GetLoadedBundleNames(PackageManager.Instance.DefaultPackage);
+            bool needRestart = loadedBundleNames == null
+                ? downloader.TotalDownloadCount > 0
+                : loadedBundleNames.Overlaps(downloadedBundleNames);
+            Log.Info($"CheckResUpdate loaded bundles={loadedBundleNames?.Count ?? -1}, updated bundles={downloadedBundleNames.Count}");
 
             if (needRestart)
             {
@@ -143,8 +141,8 @@ namespace TaoTie
             var version = PackageManager.Instance.GetPackageVersion().ToString();
             var op = PackageManager.Instance
                 .UpdatePackageManifestAsync(version, task.TimeOut, null);
-            await op.Task;
-            bool res = op.Status == EOperationStatus.Succeed;
+            await op;
+            bool res = op.Status == EOperationStatus.Succeeded;
 
             if(!res)
             {

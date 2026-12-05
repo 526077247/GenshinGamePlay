@@ -19,15 +19,16 @@
       "hash": "7f1dd0d14b373fce1f550184952c1f59e3392453"
     },
     "com.tuyoogame.yooasset": {
-      "version": "file:../Modules/com.tuyoogame.yooasset",
+      "version": "https://github.com/tuyoogame/YooAsset.git",
       "depth": 0,
-      "source": "local",
+      "source": "git",
       "dependencies": {
         "com.unity.scriptablebuildpipeline": "1.21.25",
         "com.unity.modules.assetbundle": "1.0.0",
         "com.unity.modules.unitywebrequest": "1.0.0",
         "com.unity.modules.unitywebrequestassetbundle": "1.0.0"
-      }
+      },
+      "hash": "8cb910de899050d95b01644e7a3bd7a643f226c0"
     },
     "com.unity.ai.navigation": {
       "version": "1.1.5",

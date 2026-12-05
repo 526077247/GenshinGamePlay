@@ -243,7 +243,7 @@ namespace TaoTie
 
             }
 
-            string fold = $"{AssetBundleBuilderHelper.GetDefaultBuildOutputRoot()}/{buildTarget}";
+            string fold = $"{BundleBuilderHelper.GetDefaultBuildOutputRoot()}/{buildTarget}";
             var config = Resources.Load<CDNConfig>("CDNConfig");
             var rename = config.GetChannel();
             string targetPath = Path.Combine(relativeDirPrefix, $"{rename}_{platform}");
@@ -285,32 +285,32 @@ namespace TaoTie
         public static bool BuildPackage(BuildTarget buildTarget, bool isBuildAll, int buildVersion,
             string packageName, string channel)
         {
-            var buildoutputRoot = AssetBundleBuilderHelper.GetDefaultBuildOutputRoot();
-            var streamingAssetsRoot = AssetBundleBuilderHelper.GetStreamingAssetsRoot();
+            var buildoutputRoot = BundleBuilderHelper.GetDefaultBuildOutputRoot();
+            var streamingAssetsRoot = BundleBuilderHelper.GetStreamingAssetsRoot();
 
             var buildParameters = new ScriptableBuildParameters();
             buildParameters.BuildOutputRoot = buildoutputRoot;
-            buildParameters.BuildinFileRoot = streamingAssetsRoot;
+            buildParameters.BundledFileRoot = streamingAssetsRoot;
             buildParameters.BuildTarget = buildTarget;
             buildParameters.PackageName = packageName;
             buildParameters.BuildPipeline = EBuildPipeline.ScriptableBuildPipeline.ToString();
-            buildParameters.BuildBundleType = (int)EBuildBundleType.AssetBundle; //必须指定资源包类型
+            buildParameters.BuildBundleType = (int)EBundleType.AssetBundle; //必须指定资源包类型
             buildParameters.PackageVersion = buildVersion.ToString();
-            buildParameters.BuildinFileCopyParams = buildAllChannel.Contains(channel)?"buildin;buildinplus":"buildin;";
+            buildParameters.BundledCopyParams = buildAllChannel.Contains(channel) ? "buildin;buildinplus" : "buildin;";
             buildParameters.VerifyBuildingResult = true;
             if (packageName == Define.DefaultName)
             {
-                buildParameters.BuildinFileCopyOption = isBuildAll
-                    ? EBuildinFileCopyOption.ClearAndCopyAll
-                    : EBuildinFileCopyOption.ClearAndCopyByTags;
+                buildParameters.BundledCopyOption = isBuildAll
+                    ? EBundledCopyOption.ClearAndCopyAll
+                    : EBundledCopyOption.ClearAndCopyByTags;
             }
             else
             {
-                buildParameters.BuildinFileCopyOption =
-                    isBuildAll ? EBuildinFileCopyOption.OnlyCopyAll : EBuildinFileCopyOption.OnlyCopyByTags;
+                buildParameters.BundledCopyOption =
+                    isBuildAll ? EBundledCopyOption.OnlyCopyAll : EBundledCopyOption.OnlyCopyByTags;
             }
 
-            buildParameters.EncryptionServices = new FileStreamEncryption();
+            buildParameters.BundleEncryptor = new FileStreamEncryption();
             buildParameters.CompressOption = ECompressOption.LZ4;
             buildParameters.FileNameStyle = EFileNameStyle.HashName;
             buildParameters.DisableWriteTypeTree = true; //禁止写入类型树结构（可以降低包体和内存并提高加载效率）
@@ -318,6 +318,7 @@ namespace TaoTie
             buildParameters.EnableSharePackRule = true;
             buildParameters.SingleReferencedPackAlone = true;
             buildParameters.WriteLinkXML = true;
+            buildParameters.TrackSpriteAtlasDependencies = true; //记录主资源对图集的依赖，避免启用图集后 sprite 丢失
             buildParameters.BuiltinShadersBundleName = GetBuiltinShaderBundleName(packageName);
             buildParameters.ClearBuildCacheFiles = false; //不清理构建缓存，启用增量构建，可以提高打包速度！
             buildParameters.UseAssetDependencyDB = true; //使用资源依赖关系数据库，可以提高打包速度！
@@ -336,8 +337,8 @@ namespace TaoTie
         /// </summary>
         private static string GetBuiltinShaderBundleName(string packageName)
         {
-            var uniqueBundleName = AssetBundleCollectorSettingData.Setting.UniqueBundleName;
-            var packRuleResult = DefaultPackRule.CreateShadersPackRuleResult();
+            var uniqueBundleName = BundleCollectorSettingData.Setting.UniqueBundleName;
+            var packRuleResult = DefaultBundlePackRule.CreateShadersPackRuleResult();
             return packRuleResult.GetBundleName(packageName, uniqueBundleName);
         }
         public static void HandleAtlas()
@@ -432,7 +433,7 @@ namespace TaoTie
             
             if (isBuildExe)
             {
-                var root = AssetBundleBuilderHelper.GetStreamingAssetsRoot();
+                var root = BundleBuilderHelper.GetStreamingAssetsRoot();
                 if (Directory.Exists(root))
                 {
                     FileHelper.CleanDirectory(root);
@@ -442,7 +443,7 @@ namespace TaoTie
 
             if (clearABFolder)
             {
-                string abPath = AssetBundleBuilderHelper.GetDefaultBuildOutputRoot();
+                string abPath = BundleBuilderHelper.GetDefaultBuildOutputRoot();
                 if (Directory.Exists(abPath))
                 {
                     FileHelper.CleanDirectory(abPath);
@@ -708,7 +709,7 @@ namespace TaoTie
                 {
                     var txt = File.ReadAllText(newPath + "game.js");
                     txt = txt.Replace(
-                        $"{YooAssetSettingsData.Setting.DefaultYooFolderName}/{Define.DefaultName}/",
+                        $"{YooAssetConfiguration.GetYooFolderName()}/{Define.DefaultName}/",
                         WeChatWASM.WXConvertCore.config.ProjectConf.CDN);
                     var preload = GetPreloadFileUrls(null, buildTarget, config, rename, platform, isBuildAll, true);
                     if (!string.IsNullOrEmpty(preload))
@@ -735,7 +736,7 @@ namespace TaoTie
                 }
             }
 #endif
-            string fold = $"{AssetBundleBuilderHelper.GetDefaultBuildOutputRoot()}/{buildTarget}";
+            string fold = $"{BundleBuilderHelper.GetDefaultBuildOutputRoot()}/{buildTarget}";
             
             var dirs = new DirectoryInfo(fold).GetDirectories();
             for (int i = 0; i < dirs.Length; i++)
@@ -807,7 +808,7 @@ namespace TaoTie
                 hashSet.Add(address[i]);
             }
             var files = new List<string>();
-            string fold = $"{AssetBundleBuilderHelper.GetDefaultBuildOutputRoot()}/{buildTarget}";
+            string fold = $"{BundleBuilderHelper.GetDefaultBuildOutputRoot()}/{buildTarget}";
             FileHelper.GetAllFiles(files, fold);
             BuildReport buildReport = null;
             for (int i = 0; i < files.Count; i++)
